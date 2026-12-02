@@ -40,11 +40,11 @@ runs:
         mv "$RUNNER_TEMP/flutter-gradle-settings" "$flutter_gradle/settings.gradle.kts"
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
           "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-    - name: Configure Xcode 26.6
+    - name: Configure Xcode 26.3
       if: inputs.platform == 'ios'
       shell: bash
       run: |
-        xcode_path=/Applications/Xcode_26.6.app/Contents/Developer
+        xcode_path=/Applications/Xcode_26.3.app/Contents/Developer
         test -d "$xcode_path"
         DEVELOPER_DIR="$xcode_path" xcodebuild -version
         echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"

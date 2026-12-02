@@ -69,6 +69,7 @@ jobs:
 
   quality:
     name: Verify Flutter release source
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -81,7 +82,7 @@ jobs:
 
   preview-android:
     name: Verify Android release build
-    if: github.event_name != 'release'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -95,8 +96,8 @@ jobs:
 
   preview-ios:
     name: Verify iOS release build
-    if: github.event_name != 'release'
-    runs-on: macos-26
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -141,7 +142,7 @@ jobs:
     name: Build signed iOS IPA
     if: github.event_name == 'release' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, quality]
-    runs-on: macos-26
+    runs-on: macos-15
     environment: ios-signing
     timeout-minutes: 45
     steps:
@@ -198,7 +199,7 @@ jobs:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
     if: github.event_name == 'release'
     needs: [prepare, build-ios]
-    runs-on: macos-26
+    runs-on: macos-15
     environment: app-store
     timeout-minutes: 45
     steps:

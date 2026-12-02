@@ -15,8 +15,9 @@ numeric marketing version, such as `1.2.13`, and the build number.
 Review and submit stable versions in the store consoles.
 
 Use **Actions → Mobile store release → Run workflow** to check both
-native release builds without signing or uploading. The release tooling
-and unsigned builds also run on pull requests that touch the pipeline.
+native release builds without signing or uploading. The Fastaval App Checklist
+builds both platforms on pull requests to `main`. Pull requests that change the
+pipeline also validate the release tooling.
 
 ## GitHub setup
 
