@@ -7,19 +7,13 @@ on:
   pull_request:
     paths:
       - .github/workflows/mobile-release.yml
-      - .github/actions/setup-fastlane/**
       - .github/actions/setup-flutter/**
       - android/**
       - ios/**
-      - fastlane/**
       - tool/release/**
 
 permissions:
   contents: read
-
-env:
-  FASTLANE_SKIP_UPDATE_CHECK: 'true'
-  FASTLANE_OPT_OUT_USAGE: 'true'
 
 concurrency:
   group: ${{ github.event_name == 'release' && 'mobile-store-release' || format('{0}-{1}', github.workflow, github.ref) }}
@@ -35,13 +29,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tool/release
-      - run: |
-          for script in tool/release/*.sh; do
-            bash -n "$script"
-          done
-          ruby -c fastlane/Fastfile
-      - uses: ./.github/actions/setup-fastlane
-      - run: fastlane lanes
 
   prepare:
     name: Verify release source and version
@@ -106,7 +93,15 @@ jobs:
       - uses: ./.github/actions/setup-flutter
         with:
           platform: ios
-      - run: flutter build ios --release --no-pub --no-codesign
+      - run: flutter build ios --config-only --release --no-pub --no-codesign
+      - uses: apple-actions/xcodebuild@082b0cef7dd252ee247a2b40358ba5cbe992fad7 # v1.3.0
+        with:
+          workspace: ios/Runner.xcworkspace
+          scheme: Runner
+          configuration: Release
+          sdk: iphoneos
+          destination: generic/platform=iOS
+          build-settings: CODE_SIGNING_ALLOWED=NO
 
   build-android:
     name: Build signed Android App Bundle
@@ -121,16 +116,32 @@ jobs:
       - uses: ./.github/actions/setup-flutter
         with:
           platform: android
-      - name: Sign Android bundle
+      - name: Restore Fastaval's upload keystore
+        id: keystore
+        uses: timheuer/base64-to-file@dfa5a5dd38803cb4f5c3a081eeb28e8362d43e9c # v2.0.0
+        with:
+          fileName: fastaval-upload.jks
+          encodedString: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+      - name: Build signed Android bundle
+        shell: bash
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
-          PLAY_PACKAGE_NAME: ${{ vars.PLAY_PACKAGE_NAME }}
-          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_KEYSTORE: ${{ steps.keystore.outputs.filePath }}
           ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-        run: bash tool/release/build-android.sh
+        run: |
+          : "${ANDROID_UPLOAD_STORE_PASSWORD:?Missing upload store password}"
+          : "${ANDROID_UPLOAD_KEY_ALIAS:?Missing upload key alias}"
+          : "${ANDROID_UPLOAD_KEY_PASSWORD:?Missing upload key password}"
+          flutter build appbundle --release --no-pub --no-tree-shake-icons \
+            --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
+      - name: Verify the Android bundle signature
+        shell: bash
+        run: |
+          jarsigner -J-Duser.language=en -verify build/app/outputs/bundle/release/app-release.aab |
+            grep -Fx 'jar verified.'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: android-store-bundle
@@ -152,22 +163,77 @@ jobs:
       - uses: ./.github/actions/setup-flutter
         with:
           platform: ios
-      - uses: ./.github/actions/setup-fastlane
-      - name: Sign and export IPA
+      - name: Prepare the Flutter Xcode project
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
+        run: |
+          flutter build ios --config-only --release --no-pub --no-codesign \
+            --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
+      - uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          p12-file-base64: ${{ secrets.IOS_DISTRIBUTION_P12_B64 }}
+          p12-password: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+      - id: profiles
+        uses: apple-actions/download-provisioning-profiles@233aa54e59082c0e8a8cf8b0b02c72dea2422ef9 # v7.1.0
+        with:
+          bundle-id: ${{ vars.IOS_BUNDLE_ID }}
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          api-key-id: ${{ secrets.ASC_KEY_ID }}
+          api-private-key: ${{ secrets.ASC_KEY_P8 }}
+      - name: Set Runner signing and export options
+        shell: bash
+        env:
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
           IOS_USES_NON_EXEMPT_ENCRYPTION: ${{ vars.IOS_USES_NON_EXEMPT_ENCRYPTION }}
-          IOS_DISTRIBUTION_P12_B64: ${{ secrets.IOS_DISTRIBUTION_P12_B64 }}
-          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-          IOS_APP_STORE_PROFILE_B64: ${{ secrets.IOS_APP_STORE_PROFILE_B64 }}
-        run: bash tool/release/build-ios.sh
+          IOS_APP_STORE_PROFILE_NAME: ${{ vars.IOS_APP_STORE_PROFILE_NAME }}
+          PROFILES: ${{ steps.profiles.outputs.profiles }}
+        run: |
+          test "$IOS_BUNDLE_ID" = 'dk.fastaval.fastavappen'
+          [[ "$IOS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$IOS_USES_NON_EXEMPT_ENCRYPTION" == true || "$IOS_USES_NON_EXEMPT_ENCRYPTION" == false ]]
+          profile_name="${IOS_APP_STORE_PROFILE_NAME:-AppStore $IOS_BUNDLE_ID}"
+          profile_uuid=$(jq -er --arg name "$profile_name" \
+            '[.[] | select(.name == $name)] | select(length == 1) | .[0].udid' <<< "$PROFILES")
+          [[ "$profile_uuid" =~ ^[0-9A-Fa-f-]{36}$ ]]
+          profile="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$profile_uuid.mobileprovision"
+          security cms -D -i "$profile" -o "$RUNNER_TEMP/profile.plist"
+          test "$(plutil -extract Entitlements.aps-environment raw "$RUNNER_TEMP/profile.plist")" = production
+          cat > ios/Flutter/StoreSigning.xcconfig <<EOF
+          CODE_SIGN_STYLE = Manual
+          CODE_SIGN_IDENTITY = Apple Distribution
+          DEVELOPMENT_TEAM = $IOS_TEAM_ID
+          PROVISIONING_PROFILE_SPECIFIER = $profile_uuid
+          EOF
+          plutil -insert ITSAppUsesNonExemptEncryption -bool "$IOS_USES_NON_EXEMPT_ENCRYPTION" ios/Runner/Info-Release.plist
+          plutil -replace aps-environment -string production ios/Runner/Runner.entitlements
+          jq -n --arg team "$IOS_TEAM_ID" --arg bundle "$IOS_BUNDLE_ID" --arg profile "$profile_uuid" \
+            '{method:"app-store-connect", signingStyle:"manual", signingCertificate:"Apple Distribution",
+              teamID:$team, provisioningProfiles:{($bundle):$profile}}' |
+            plutil -convert xml1 -o "$RUNNER_TEMP/ExportOptions.plist" -
+      - name: Archive and export Fastaval
+        id: archive
+        uses: apple-actions/xcodebuild@082b0cef7dd252ee247a2b40358ba5cbe992fad7 # v1.3.0
+        with:
+          workspace: ios/Runner.xcworkspace
+          scheme: Runner
+          configuration: Release
+          sdk: iphoneos
+          destination: generic/platform=iOS
+          action: archive
+          archive-path: ${{ runner.temp }}/Fastaval.xcarchive
+          export-options-plist: ${{ runner.temp }}/ExportOptions.plist
+          export-path: ${{ runner.temp }}/fastaval-export
+      - name: Name the exported IPA
+        env:
+          EXPORTED_IPA: ${{ steps.archive.outputs.ipa-path }}
+        run: cp "$EXPORTED_IPA" "$RUNNER_TEMP/Fastaval.ipa"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ios-store-ipa
-          path: build/store/app.ipa
+          path: ${{ runner.temp }}/Fastaval.ipa
           if-no-files-found: error
           retention-days: 14
 
@@ -179,27 +245,25 @@ jobs:
     environment: google-play
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: android-store-bundle
           path: store-artifacts
-      - uses: ./.github/actions/setup-fastlane
       - name: Upload signed bundle
-        env:
-          PLAY_PACKAGE_NAME: ${{ vars.PLAY_PACKAGE_NAME }}
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
-          RELEASE_AAB: ${{ github.workspace }}/store-artifacts/app-release.aab
-        run: fastlane android publish
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          packageName: ${{ vars.PLAY_PACKAGE_NAME }}
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          releaseFiles: store-artifacts/app-release.aab
+          track: ${{ needs.prepare.outputs.channel == 'beta' && 'internal' || 'production' }}
+          status: ${{ needs.prepare.outputs.channel == 'beta' && 'completed' || 'draft' }}
+          changesNotSentForReview: ${{ needs.prepare.outputs.channel == 'production' }}
 
   publish-ios:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
     if: github.event_name == 'release'
     needs: [prepare, build-ios]
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     environment: app-store
     timeout-minutes: 45
     steps:
@@ -210,16 +274,36 @@ jobs:
         with:
           name: ios-store-ipa
           path: store-artifacts
-      - uses: ./.github/actions/setup-fastlane
-      - name: Upload signed IPA
+      - name: Require TestFlight groups for a prerelease
+        if: needs.prepare.outputs.channel == 'beta'
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
-          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
-          IOS_TESTFLIGHT_GROUPS: ${{ vars.IOS_TESTFLIGHT_GROUPS }}
-          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          GROUPS_TO_NOTIFY: ${{ vars.IOS_TESTFLIGHT_GROUPS }}
+        run: test -n "$GROUPS_TO_NOTIFY"
+      - uses: apple-actions/upload-testflight-build@665328adbecbc3ad929d3da710696d928b8a7ba9 # v5.9.0
+        with:
+          app-path: store-artifacts/Fastaval.ipa
+          issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          api-key-id: ${{ secrets.ASC_KEY_ID }}
+          api-private-key: ${{ secrets.ASC_KEY_P8 }}
+          uses-non-exempt-encryption: ${{ vars.IOS_USES_NON_EXEMPT_ENCRYPTION }}
+          groups: ${{ needs.prepare.outputs.channel == 'beta' && vars.IOS_TESTFLIGHT_GROUPS || '' }}
+      - id: draft
+        if: needs.prepare.outputs.channel == 'production'
+        uses: apple-actions/prepare-app-store@2b70ead9054f945a8af750c4090244a43fe5f7e0 # v1.0.0
+        with:
+          issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          api-key-id: ${{ secrets.ASC_KEY_ID }}
+          api-private-key: ${{ secrets.ASC_KEY_P8 }}
+          bundle-id: ${{ vars.IOS_BUNDLE_ID }}
+          version: ${{ needs.prepare.outputs.version }}
+          submit: 'false'
+      - name: Verify the draft points to the release build
+        if: needs.prepare.outputs.channel == 'production'
+        env:
+          DRAFT_BUILD: ${{ steps.draft.outputs.build-number }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
-          RELEASE_IPA: ${{ github.workspace }}/store-artifacts/app.ipa
-        run: fastlane ios publish
+        run: |
+          if [[ "$DRAFT_BUILD" != "$RELEASE_BUILD" ]]; then
+            echo 'Select the intended build in App Store Connect before submitting the draft.' >&2
+            exit 1
+          fi

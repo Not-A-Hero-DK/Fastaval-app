@@ -1,0 +1,10 @@
+// Flutter 3.44.8's included Gradle build needs direct access to Maven Central
+// for Kotlin dependencies when they are unavailable through the Plugin Portal.
+gradle.beforeSettings { settings ->
+    if (settings.settingsDir.name == "gradle" && settings.settingsDir.parentFile.name == "flutter_tools") {
+        settings.pluginManagement.repositories {
+            mavenCentral()
+            gradlePluginPortal()
+        }
+    }
+}

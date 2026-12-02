@@ -1,5 +1,5 @@
 name: Set up Flutter
-description: Install the pinned Flutter SDK and the native tools for this build.
+description: Set up Fastaval's Flutter and native tool versions.
 inputs:
   platform:
     description: Native tooling to set up (none, android, or ios)
@@ -7,47 +7,32 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Flutter 3.44.8
-      shell: bash
-      run: |
-        sdk="$RUNNER_TEMP/flutter-3.44.8"
-        git init --quiet "$sdk"
-        git -C "$sdk" fetch --quiet --depth=1 https://github.com/flutter/flutter.git \
-          refs/tags/3.44.8:refs/tags/3.44.8
-        git -C "$sdk" checkout --quiet --detach refs/tags/3.44.8
-        test "$(git -C "$sdk" rev-parse HEAD)" = 058e0af2c2b57e369d905a03ac9748b0ebf543c6
-        echo "$sdk/bin" >> "$GITHUB_PATH"
-    - name: Configure Android build tools
+    - uses: flutter-actions/setup-flutter@0e3ac53a5126c46be01612423cf26b5d59018adc # v5.0
+      with:
+        version: '3.44.8'
+        cache: 'true'
+        cache-sdk: 'true'
+        cache-key: ${{ hashFiles('pubspec.lock') }}
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      if: inputs.platform == 'android'
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      if: inputs.platform == 'android'
+      with:
+        packages: platform-tools platforms;android-36 build-tools;36.0.0
+    - name: Configure Flutter for Android
       if: inputs.platform == 'android'
       shell: bash
       run: |
-        export JAVA_HOME=${JAVA_HOME_17_X64:?JDK 17 is required}
-        export PATH="$JAVA_HOME/bin:$PATH"
-        echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-        echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
         flutter config --jdk-dir "$JAVA_HOME"
-        # Flutter's included Gradle build has its own plugin repositories.
-        flutter_gradle="$(dirname "$(command -v flutter)")/../packages/flutter_tools/gradle"
-        cat > "$RUNNER_TEMP/flutter-gradle-settings" <<'EOF'
-        pluginManagement {
-            repositories {
-                mavenCentral()
-                gradlePluginPortal()
-            }
-        }
-        EOF
-        cat "$flutter_gradle/settings.gradle.kts" >> "$RUNNER_TEMP/flutter-gradle-settings"
-        mv "$RUNNER_TEMP/flutter-gradle-settings" "$flutter_gradle/settings.gradle.kts"
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-          "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-    - name: Configure Xcode 26.3
+        install -D "$GITHUB_ACTION_PATH/flutter-plugin-repositories.gradle" \
+          "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/flutter-plugin-repositories.gradle"
+    - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
       if: inputs.platform == 'ios'
-      shell: bash
-      run: |
-        xcode_path=/Applications/Xcode_26.3.app/Contents/Developer
-        test -d "$xcode_path"
-        DEVELOPER_DIR="$xcode_path" xcodebuild -version
-        echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"
+      with:
+        xcode-version: '26.3'
     - name: Restore locked dependencies
       shell: bash
       run: flutter pub get --enforce-lockfile

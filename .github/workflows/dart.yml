@@ -78,5 +78,13 @@ jobs:
         with:
           platform: ios
 
+      - run: flutter build ios --config-only --release --no-pub --no-codesign
       - name: Build iOS app
-        run: flutter build ios --release --no-pub --no-codesign
+        uses: apple-actions/xcodebuild@082b0cef7dd252ee247a2b40358ba5cbe992fad7 # v1.3.0
+        with:
+          workspace: ios/Runner.xcworkspace
+          scheme: Runner
+          configuration: Release
+          sdk: iphoneos
+          destination: generic/platform=iOS
+          build-settings: CODE_SIGNING_ALLOWED=NO
