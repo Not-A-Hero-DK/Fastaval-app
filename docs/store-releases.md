@@ -1,22 +1,29 @@
 # Fastaval store releases
 
-Publish a GitHub Release from a commit on `main` to run the
-[Mobile store release workflow](../.github/workflows/mobile-release.yml).
-Use a new build number in `pubspec.yaml` that is higher than any previous
-store upload. Fastaval already uses build 34 for Google Play production.
+1. Update `pubspec.yaml` on `main` with the next version and a build number
+   higher than any previous store upload. Fastaval already uses build 34
+   for Google Play production.
+2. Open **Actions → Create mobile release → Run workflow**, select `main`,
+   and choose **Release** or **Prerelease**. The choice must match
+   `pubspec.yaml`.
+3. Open the GitHub Release and store workflow from the run. The workflow
+   tags the exact `main` commit selected when the run started and
+   dispatches [Mobile store release](../.github/workflows/mobile-release.yml)
+   on the new tag.
 
 | GitHub Release | Example version in `pubspec.yaml` | Tag | Store destination |
 | --- | --- | --- | --- |
 | Prerelease | `1.2.13-beta.1+35` | `v1.2.13-beta.1` | Google Play Internal Testing and, when enabled, the configured internal TestFlight groups |
 | Stable release | `1.2.13+36` | `v1.2.13` | Google Play production draft and, when enabled, the editable App Store version with the uploaded build selected |
 
-Select **Set as a pre-release** for a beta tag. The stores receive the
-numeric marketing version, such as `1.2.13`, and the build number.
+The stores receive the numeric marketing version, such as `1.2.13`, and the
+build number. Publishing a matching GitHub Release by hand from a commit on
+`main` also starts the store workflow.
 Check the selected build and release options before submitting stable versions
 in the store consoles. Choose manual release in App Store Connect if you want to
 control the publication date after review.
 
-Use **Actions → Mobile store release → Run workflow** to check both
+Use **Actions → Mobile store release → Run workflow → verify** to check both
 native release builds without signing or uploading. The Fastaval App Checklist
 builds both platforms on pull requests to `main`. Pull requests that change the
 pipeline also validate the release tooling.
@@ -73,4 +80,9 @@ then switch `IOS_STORE_RELEASES_ENABLED` to `true` for the next release.
 
 If a store upload fails, check whether the store already received the bundle
 or IPA before rerunning the failed job. Both artifacts are retained for 14 days.
-Use a new build number when changing the binary.
+Use a new build number when changing the binary. If a GitHub Release was
+published and the store workflow did not start, dispatch it on the existing tag.
+
+```sh
+gh workflow run mobile-release.yml --repo Not-A-Hero-DK/Fastaval-app --ref v1.2.13-beta.1 -f mode=publish
+```

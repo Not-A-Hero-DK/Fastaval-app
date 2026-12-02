@@ -4,36 +4,47 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify unsigned builds or publish an existing GitHub Release tag
+        type: choice
+        required: true
+        default: verify
+        options:
+          - verify
+          - publish
   pull_request:
     paths:
+      - .github/workflows/create-mobile-release.yml
       - .github/workflows/mobile-release.yml
+      - .github/actions/release-version/**
       - .github/actions/setup-flutter/**
       - android/**
       - ios/**
-      - tool/release/**
+      - pubspec.yaml
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'mobile-store-release' || format('{0}-{1}', github.workflow, github.ref) }}
+  group: ${{ (github.event_name == 'release' || inputs.mode == 'publish') && 'mobile-store-release' || format('{0}-{1}', github.workflow, github.ref) }}
   queue: max
 
 jobs:
   validate:
-    name: Check release tooling
+    name: Validate pubspec release version
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s tool/release
+      - uses: ./.github/actions/release-version
 
   prepare:
     name: Verify release source and version
-    if: github.event_name == 'release'
-    needs: validate
+    if: github.event_name == 'release' || inputs.mode == 'publish'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -45,14 +56,30 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require a release commit from main
-        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
-      - name: Validate pubspec version and select destination
-        id: version
+      - id: version
+        uses: ./.github/actions/release-version
+      - name: Verify the release tag and GitHub Release
+        shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: python3 tool/release/version.py --tag "$RELEASE_TAG" --prerelease "$PRERELEASE"
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ]]; then
+            echo "Publish using tag $RELEASE_TAG to match pubspec.yaml." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo 'The release tag must point to a commit on main.' >&2
+            exit 1
+          fi
+          release=$(gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease)
+          if ! jq -e --arg tag "$RELEASE_TAG" --argjson prerelease "$PRERELEASE" \
+            '.tagName == $tag and .isDraft == false and .isPrerelease == $prerelease' \
+            <<< "$release" > /dev/null; then
+            echo 'Publish the matching GitHub Release with the prerelease flag set according to pubspec.yaml.' >&2
+            exit 1
+          fi
 
   quality:
     name: Verify Flutter release source
@@ -69,7 +96,7 @@ jobs:
 
   preview-android:
     name: Verify Android release build
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.mode == 'verify'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -83,7 +110,7 @@ jobs:
 
   preview-ios:
     name: Verify iOS release build
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.mode == 'verify'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -151,7 +178,7 @@ jobs:
 
   build-ios:
     name: Build signed iOS IPA
-    if: github.event_name == 'release' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
+    if: vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, quality]
     runs-on: macos-15
     environment: ios-signing
@@ -239,7 +266,6 @@ jobs:
 
   publish-android:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play internal testers' || 'Stage Google Play production draft' }}
-    if: github.event_name == 'release'
     needs: [prepare, build-android]
     runs-on: ubuntu-24.04
     environment: google-play
@@ -261,7 +287,6 @@ jobs:
 
   publish-ios:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
-    if: github.event_name == 'release'
     needs: [prepare, build-ios]
     runs-on: ubuntu-24.04
     environment: app-store

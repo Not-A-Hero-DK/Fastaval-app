@@ -1,0 +1,51 @@
+name: Read the Fastaval release version
+description: Validate pubspec.yaml and expose the GitHub tag and store build version.
+outputs:
+  tag:
+    description: GitHub release tag, including the beta suffix when present.
+    value: ${{ steps.version.outputs.tag }}
+  version:
+    description: Numeric store marketing version.
+    value: ${{ steps.version.outputs.version }}
+  build:
+    description: Store build number.
+    value: ${{ steps.version.outputs.build }}
+  prerelease:
+    description: Whether the pubspec version has a beta suffix.
+    value: ${{ steps.version.outputs.prerelease }}
+  channel:
+    description: Beta or production store destination.
+    value: ${{ steps.version.outputs.channel }}
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        number='(0|[1-9][0-9]*)'
+        if ! pubspec_version=$(yq eval-all -er '
+          [.] | select(length == 1) | .[0] | to_entries |
+          map(select(.key == "version")) | select(length == 1) | .[0].value |
+          select(tag == "!!str")
+        ' pubspec.yaml) ||
+          [[ ! "$pubspec_version" =~ ^$number\.$number\.$number(-beta\.[1-9][0-9]*)?\+[1-9][0-9]*$ ]]; then
+          echo 'Use a pubspec version like 1.2.13+36 or 1.2.13-beta.1+35.' >&2
+          exit 1
+        fi
+
+        tag_version=${pubspec_version%+*}
+        build=${pubspec_version##*+}
+        if [[ ${#build} -gt 10 ]] || (( build > 2100000000 )); then
+          echo 'The build number exceeds the Google Play version code limit.' >&2
+          exit 1
+        fi
+
+        prerelease=false
+        channel=production
+        if [[ "$tag_version" == *-beta.* ]]; then
+          prerelease=true
+          channel=beta
+        fi
+
+        printf 'tag=v%s\nversion=%s\nbuild=%s\nprerelease=%s\nchannel=%s\n' \
+          "$tag_version" "${tag_version%%-*}" "$build" "$prerelease" "$channel" >> "$GITHUB_OUTPUT"
