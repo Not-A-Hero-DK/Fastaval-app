@@ -25,6 +25,19 @@ runs:
         export PATH="$JAVA_HOME/bin:$PATH"
         echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
         echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+        flutter config --jdk-dir "$JAVA_HOME"
+        # Flutter's included Gradle build has its own plugin repositories.
+        flutter_gradle="$(dirname "$(command -v flutter)")/../packages/flutter_tools/gradle"
+        cat > "$RUNNER_TEMP/flutter-gradle-settings" <<'EOF'
+        pluginManagement {
+            repositories {
+                mavenCentral()
+                gradlePluginPortal()
+            }
+        }
+        EOF
+        cat "$flutter_gradle/settings.gradle.kts" >> "$RUNNER_TEMP/flutter-gradle-settings"
+        mv "$RUNNER_TEMP/flutter-gradle-settings" "$flutter_gradle/settings.gradle.kts"
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
           "platform-tools" "platforms;android-36" "build-tools;36.0.0"
     - name: Configure Xcode 26.6

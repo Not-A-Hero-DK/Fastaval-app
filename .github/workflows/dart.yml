@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-      - uses: dart-lang/setup-dart@v1
+      - uses: ./.github/actions/setup-flutter
 
       - name: Format
         run: dart format .
@@ -33,13 +33,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-      - uses: dart-lang/setup-dart@v1
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-
-      - name: Install dependencies
-        run: flutter pub get
+      - uses: ./.github/actions/setup-flutter
 
       - name: Analyze
         run: dart analyze .
@@ -50,58 +44,39 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-
-      - name: Install dependencies
-        run: flutter pub get
+      - uses: ./.github/actions/setup-flutter
 
       - name: Run tests
-        run: flutter test
+        run: flutter test --no-pub
 
   build-android:
     name: Build Android
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
       - name: Install Flutter
-        uses: subosito/flutter-action@v2
+        uses: ./.github/actions/setup-flutter
         with:
-          channel: "stable"
+          platform: android
 
       - name: Build Android app
-        run: flutter build appbundle --debug
+        run: flutter build appbundle --debug --no-pub
 
   build-ios:
     name: Build iOS
-    runs-on: macos-latest
+    runs-on: macos-26
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
       - name: Install Flutter
-        uses: subosito/flutter-action@v2
+        uses: ./.github/actions/setup-flutter
         with:
-          channel: "stable"
-
-      - uses: actions/cache@v4
-        with:
-          path: Pods
-          key: ${{ runner.os }}-pods-${{ hashFiles('**/Podfile.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pods-
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: CocoaPod Install
-        working-directory: ./ios/
-        run: pod install
+          platform: ios
 
       - name: Build iOS app
-        run: flutter build ipa --no-codesign
+        run: flutter build ios --release --no-pub --no-codesign
