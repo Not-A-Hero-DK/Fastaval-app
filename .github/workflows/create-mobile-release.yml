@@ -1,0 +1,100 @@
+name: Create mobile release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Release type matching the version in pubspec.yaml on main
+        type: choice
+        required: true
+        options:
+          - Prerelease
+          - Release
+
+permissions: {}
+
+concurrency:
+  group: create-mobile-release
+  queue: max
+
+jobs:
+  create:
+    name: Publish the GitHub Release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Run Create mobile release with main selected.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: version
+        uses: ./.github/actions/release-version
+      - name: Verify the release type and check that the tag is available
+        shell: bash
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [[ "$RELEASE_TYPE:$PRERELEASE" != Release:false &&
+                "$RELEASE_TYPE:$PRERELEASE" != Prerelease:true ]]; then
+            echo "The selected release type does not match pubspec.yaml ($RELEASE_TAG)." >&2
+            exit 1
+          fi
+          if git ls-remote --exit-code --refs origin "refs/tags/$RELEASE_TAG"; then
+            echo "Tag $RELEASE_TAG already exists. Use the existing release or choose a new version." >&2
+            exit 1
+          else
+            result=$?
+            if [[ "$result" != 2 ]]; then
+              exit "$result"
+            fi
+          fi
+      - name: Create the tag and publish the release
+        id: release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          generate_release_notes: true
+      - name: Link to the GitHub Release
+        env:
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: printf '[GitHub Release %s](%s)\n' "$RELEASE_TAG" "$RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch:
+    name: Start the store workflow on the release tag
+    needs: create
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Verify the tag and start the store workflow
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.create.outputs.tag }}
+        run: |
+          tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "Tag $RELEASE_TAG does not point to the selected main commit. Store upload was not started." >&2
+            exit 1
+          fi
+          store_run=$(gh workflow run mobile-release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" -f mode=publish)
+          if [[ -n "$store_run" ]]; then
+            printf '[Mobile store release run](%s)\n' "$store_run" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,38 @@
+name: Set up Flutter
+description: Set up Fastaval's Flutter and native tool versions.
+inputs:
+  platform:
+    description: Native tooling to set up (none, android, or ios)
+    default: none
+runs:
+  using: composite
+  steps:
+    - uses: flutter-actions/setup-flutter@0e3ac53a5126c46be01612423cf26b5d59018adc # v5.0
+      with:
+        version: '3.44.8'
+        cache: 'true'
+        cache-sdk: 'true'
+        cache-key: ${{ hashFiles('pubspec.lock') }}
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      if: inputs.platform == 'android'
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      if: inputs.platform == 'android'
+      with:
+        packages: platform-tools platforms;android-36 build-tools;36.0.0
+    - name: Configure Flutter for Android
+      if: inputs.platform == 'android'
+      shell: bash
+      run: |
+        flutter config --jdk-dir "$JAVA_HOME"
+        install -D "$GITHUB_ACTION_PATH/flutter-plugin-repositories.gradle" \
+          "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/flutter-plugin-repositories.gradle"
+    - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+      if: inputs.platform == 'ios'
+      with:
+        xcode-version: '26.3'
+    - name: Restore locked dependencies
+      shell: bash
+      run: flutter pub get --enforce-lockfile

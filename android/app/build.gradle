@@ -24,8 +24,9 @@ if (flutterVersionName == null) {
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
+def ciKeystore = System.getenv('ANDROID_UPLOAD_KEYSTORE')
 
 android {
     namespace "dk.alea.fastaval.fastaval_app"
@@ -56,15 +57,18 @@ android {
 
     signingConfigs {
         release {
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
-            storePassword keystoreProperties['storePassword']
+            keyAlias ciKeystore ? System.getenv('ANDROID_UPLOAD_KEY_ALIAS') : keystoreProperties['keyAlias']
+            keyPassword ciKeystore ? System.getenv('ANDROID_UPLOAD_KEY_PASSWORD') : keystoreProperties['keyPassword']
+            def keystorePath = ciKeystore ?: keystoreProperties['storeFile']
+            storeFile keystorePath ? file(keystorePath) : null
+            storePassword ciKeystore ? System.getenv('ANDROID_UPLOAD_STORE_PASSWORD') : keystoreProperties['storePassword']
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (ciKeystore || keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
