@@ -40,9 +40,9 @@ lib/
 | `flutter build ipa`                                        | Builds a release file for iOS                                                                              |
 | `pod update`                                               | Run inside ios folder to update CocoaPods dependencies                                                     |
 
-## Deploy to iOS
+## Store releases
 
-When you want to deploy the app, build it using the above command, open the app "Transporter" and upload it through there.
+See [Fastaval store releases](docs/store-releases.md) for the GitHub release workflow and store configuration.
 
 ## Flutter Documentation
 
