@@ -34,7 +34,7 @@ jobs:
   validate:
     name: Validate pubspec release version
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -45,7 +45,7 @@ jobs:
   prepare:
     name: Verify release source and version
     if: github.event_name == 'release' || inputs.mode == 'publish'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -84,7 +84,7 @@ jobs:
   quality:
     name: Verify Flutter release source
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -97,7 +97,7 @@ jobs:
   preview-android:
     name: Verify Android release build
     if: inputs.mode == 'verify'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -111,7 +111,7 @@ jobs:
   preview-ios:
     name: Verify iOS release build
     if: inputs.mode == 'verify'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -133,7 +133,7 @@ jobs:
   build-android:
     name: Build signed Android App Bundle
     needs: [prepare, quality]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: android-signing
     timeout-minutes: 45
     steps:
@@ -180,7 +180,7 @@ jobs:
     name: Build signed iOS IPA
     if: vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, quality]
-    runs-on: macos-15
+    runs-on: macos-26
     environment: ios-signing
     timeout-minutes: 45
     steps:
@@ -267,7 +267,7 @@ jobs:
   publish-android:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play internal testers' || 'Stage Google Play production draft' }}
     needs: [prepare, build-android]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: google-play
     timeout-minutes: 25
     steps:
@@ -288,7 +288,7 @@ jobs:
   publish-ios:
     name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
     needs: [prepare, build-ios]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: app-store
     timeout-minutes: 45
     steps:
