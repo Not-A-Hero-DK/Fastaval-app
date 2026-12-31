@@ -68,17 +68,30 @@ jobs:
   build-ios:
     name: Build iOS
     runs-on: macos-26
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+        with:
+          persist-credentials: false
       - name: Install Flutter
         uses: ./.github/actions/setup-flutter
         with:
           platform: ios
 
       - run: flutter build ios --config-only --release --no-pub --no-codesign
+      # Temporary draft-branch bootstrap; remove once the real lockfile is committed.
+      - name: Resolve native package versions for lockfile review
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/ios-swiftpm-lock'
+        run: |
+          xcrun xcodebuild -resolvePackageDependencies -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath .build/DerivedData
+          test -s ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          echo SWIFTPM_LOCK_BEGIN
+          cat ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          echo SWIFTPM_LOCK_END
       - name: Build iOS app
         uses: apple-actions/xcodebuild@082b0cef7dd252ee247a2b40358ba5cbe992fad7 # v1.3.0
         with:
