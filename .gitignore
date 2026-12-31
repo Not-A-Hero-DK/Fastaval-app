@@ -46,3 +46,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 *.resolved
+# Commit the exact SwiftPM graph used by Xcode for the Runner workspace.
+!/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
