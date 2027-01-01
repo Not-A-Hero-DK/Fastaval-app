@@ -26,7 +26,7 @@ class ActivityRun {
           : json['afvikling_id'],
       activity: json['aktivitet_id'],
       localeId: json['lokale_id'],
-      localeName: json['lokale_navn'],
+      localeName: json['lokale_navn'] as String? ?? '',
       start: json['start'],
       linked:
           json['linked'] is String ? int.parse(json['linked']) : json['linked'],

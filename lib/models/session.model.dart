@@ -1,7 +1,7 @@
 class Session {
   int id;
   int activityId;
-  int roomId;
+  int? roomId;
   String roomName;
   int start;
   int linked;
@@ -26,7 +26,7 @@ class Session {
       length: json['length'].toDouble(),
       linked: json['linked'],
       roomId: json['lokale_id'],
-      roomName: json['lokale_navn'],
+      roomName: json['lokale_navn'] as String? ?? '',
       start: json['start'],
       stop: json['stop'],
     );
