@@ -47,12 +47,12 @@ class ActivityItem {
       runs: List.from(json['afviklinger'])
           .map((run) => ActivityRun.fromJson(run))
           .toList(),
-      daTitle: json['title_da'],
-      daText: json['text_da'],
-      daDescription: json['description_da'],
-      enTitle: json['title_en'],
-      enText: json['text_en'],
-      enDescription: json['description_en'],
+      daTitle: json['title_da'] as String? ?? '',
+      daText: json['text_da'] as String? ?? '',
+      daDescription: json['description_da'] as String? ?? '',
+      enTitle: json['title_en'] as String? ?? '',
+      enText: json['text_en'] as String? ?? '',
+      enDescription: json['description_en'] as String? ?? '',
       author: json['author'],
       price: json['price'],
       minPlayers: json['min_player'],
