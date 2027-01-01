@@ -5,10 +5,13 @@
     "gds": "Hero Force",
     "junior": "Junior",
     "magic": "Magic Game",
-    "ottoviteter": "Activity",
+    "ottoviteter": "FastaQuest",
     "rolle": "Player",
     "spilleder": "Gamemaster",
-    "system": "Activity"
+    "system": "Activity",
+    "live": "Live",
+    "workshop": "Workshop",
+    "figur": "Miniatures"
   },
   "app": {
     "title": "Fastaval"
@@ -314,5 +317,42 @@
   },
   "settings": {
     "title": "Settings"
+  },
+  "guest": {
+    "activity": "Activity",
+    "practical": "Practical information",
+    "safetyTitle": "Safety and wellbeing",
+    "safetyHosts": "Safety hosts",
+    "safetyHostsHint": "Conversation and support",
+    "quietRoom": "Quiet room",
+    "quietRoomHint": "Ask at Information if you need a quiet break.",
+    "safetyDescription": "You can talk to the safety hosts if you feel lonely, overwhelmed or unsafe. A nearby organiser can help you find support.",
+    "callSafetyHosts": "Call the safety hosts",
+    "safetyContactUnavailable": "Contact details are unavailable right now. Ask an organiser or use the official guidance.",
+    "safeMailHint": "Safe-mail is not for urgent help during Fastaval.",
+    "safetyMore": "More about safety and wellbeing",
+    "immediateDanger": "Immediate danger?",
+    "call112": "Call 112",
+    "cannotOpen": "Could not open the link.",
+    "notProvided": "Not provided",
+    "hoursUnavailable": "Opening hours are currently unavailable.",
+    "programUnpublished": "The programme is not yet available.",
+    "programEmpty": "There are no activities on this day.",
+    "programFailed": "Could not load the programme.",
+    "retry": "Try again",
+    "past": "Finished",
+    "roomUnmarked": "The exact location is not marked on a map here.",
+    "hourShort": "h",
+    "minuteShort": "min",
+    "translationFallback": "Shown in the other language because a translation is missing.",
+    "bookmarkNote": "Favourites are saved on this device. Saving an activity does not register you for it.",
+    "roleplay": "Role-playing game",
+    "refreshInfo": "Refresh practical information",
+    "infoRefreshFailed": "Could not refresh information.",
+    "glossary": "Fastaval glossary",
+    "newToFastaval": "New to Fastaval",
+    "onWebsite": "Read on the website",
+    "unreadNotifications": "Unread notifications",
+    "duration": "Duration"
   }
 }
