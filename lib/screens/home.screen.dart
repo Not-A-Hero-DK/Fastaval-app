@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:badges/badges.dart' as badges;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:fastaval_app/controllers/app.controller.dart';
 import 'package:fastaval_app/controllers/notification.controller.dart';
-import 'package:fastaval_app/controllers/program.controller.dart';
-import 'package:fastaval_app/core/theme/app_colors.dart';
+import 'package:fastaval_app/core/theme/guest_palette.dart';
+import 'package:fastaval_app/widgets/guest/guest_components.dart';
 import 'package:fastaval_app/screens/favorites.screen.dart';
 import 'package:fastaval_app/screens/info.screen.dart';
 import 'package:fastaval_app/screens/login.screen.dart';
@@ -27,11 +29,14 @@ class HomeScreen extends StatefulWidget {
 class HomeScreenState extends State<HomeScreen> {
   final appCtrl = Get.find<AppController>();
   final notificationCtrl = Get.find<NotificationController>();
-  final programCtrl = Get.find<ProgramController>();
+  late final StreamSubscription<RemoteMessage> _messageOpened;
+  late final StreamSubscription<RemoteMessage> _messageReceived;
 
   @override
-  Widget build(BuildContext context) {
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+  void initState() {
+    super.initState();
+    _messageOpened =
+        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       if (message.notification != null) {
         notificationCtrl.getNotifications();
         notificationCtrl.clearNotificationsWaiting();
@@ -39,35 +44,45 @@ class HomeScreenState extends State<HomeScreen> {
       }
     });
 
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    _messageReceived =
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       if (message.notification != null) {
         HapticFeedback.vibrate();
         notificationCtrl.getNotificationsAndSetWaiting();
       }
     });
+  }
 
-    return NotificationListener(
-      onNotification: (notification) {
-        if (notification is UserScrollNotification) return false;
-        if (notification is OverscrollNotification) return false;
-        if (notification is OverscrollIndicatorNotification) return false;
+  @override
+  void dispose() {
+    _messageOpened.cancel();
+    _messageReceived.cancel();
+    super.dispose();
+  }
 
-        return false;
-      },
+  @override
+  Widget build(BuildContext context) {
+    final p = GuestPalette.of(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+          statusBarColor: p.bar,
+          statusBarIconBrightness: p.dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarColor: p.bar,
+          systemNavigationBarIconBrightness:
+              p.dark ? Brightness.light : Brightness.dark),
       child: Scaffold(
-        body: SafeArea(child: Obx(() => _screens()[appCtrl.navIndex.value])),
-        bottomNavigationBar: Obx(
-          () => BottomNavigationBar(
-            type: BottomNavigationBarType.fixed,
-            currentIndex: appCtrl.navIndex.value,
-            onTap: onNavClick,
+        backgroundColor: p.bar,
+        body: SafeArea(
+            bottom: false,
+            child: Obx(() => _screens()[appCtrl.navIndex.value])),
+        bottomNavigationBar: Obx(() => GuestNavigationBar(
             items: bottomNavItems(),
-            selectedLabelStyle: TextStyle(fontWeight: FontWeight.bold),
-            backgroundColor: AppColors.primary,
-            selectedItemColor: AppColors.textPrimary,
-            unselectedItemColor: Colors.black54,
-          ),
-        ),
+            current: appCtrl.navIndex.value,
+            unreadLabel: notificationCtrl.notificationsWaiting.value &&
+                    notificationCtrl.notificationList.isNotEmpty
+                ? tr('guest.unreadNotifications')
+                : null,
+            onTap: onNavClick)),
       ),
     );
   }

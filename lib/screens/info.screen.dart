@@ -1,328 +1,582 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:fastaval_app/controllers/notification.controller.dart';
-import 'package:fastaval_app/core/theme/app_colors.dart';
-import 'package:fastaval_app/core/theme/app_decorations.dart';
-import 'package:fastaval_app/core/theme/app_text_styles.dart';
+import 'package:fastaval_app/core/theme/guest_palette.dart';
 import 'package:fastaval_app/services/config.service.dart';
-import 'package:fastaval_app/widgets/widgets.dart';
+import 'package:fastaval_app/widgets/guest/guest_components.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-class InfoScreen extends StatelessWidget {
-  final notoficationCtrl = Get.find<NotificationController>();
+/// The same published config used by the legacy Info screen; injectable for
+/// rendering and testing without Firebase or real attendee data.
+class GuestInfoContent {
+  const GuestInfoContent({
+    required this.boxes,
+    required this.services,
+    required this.stores,
+  });
+  factory GuestInfoContent.current() => GuestInfoContent(
+        boxes: ConfigService.instance.getInfoScreenBoxes(),
+        services: ConfigService.instance.getServiceOpeningHours(),
+        stores: ConfigService.instance.getStoreOpeningHours(),
+      );
+  final List<dynamic> boxes;
+  final Map<String, Map<String, String>> services;
+  final Map<String, dynamic> stores;
 
-  @override
-  Widget build(context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.background,
-        toolbarHeight: 40,
-        centerTitle: true,
-        titleTextStyle: AppTextStyles.appBarTitle,
-        title: Text(tr('screenTitle.info')),
-      ),
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
-        child: GestureDetector(
-          onTap: () => FocusScope.of(context).unfocus(),
-          child: Stack(
-            children: <Widget>[
-              Container(
-                height: double.infinity,
-                width: double.infinity,
-                decoration: AppDecorations.backgroundImage,
-              ),
-              SizedBox(
-                height: double.infinity,
-                child: SingleChildScrollView(
-                  physics: AlwaysScrollableScrollPhysics(),
-                  child: Column(
-                    children: [
-                      SizedBox(height: 12),
-                      _buildSafeFastavalCard(),
-                      _buildOpenHoursCard(),
-                      _buildWifiCard(),
-                      _buildLostFoundCard(),
-                      _buildTransportCard(),
-                      _buildFastaWearCard(),
-                      SizedBox(height: 80),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  List<Map> items(String title, String icon) {
+    for (final box in boxes.whereType<Map>()) {
+      if (box['title'] == title || box['icon'] == icon) {
+        final values = box['items'];
+        if (values is List) return values.whereType<Map>().toList();
+      }
+    }
+    return [];
   }
 }
 
-Widget _buildFastaWearCard() => textAndIconCard(
-      tr('info.fastaWear.title'),
-      Icons.shopping_bag_outlined,
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
-        child: Row(
+class InfoScreen extends StatefulWidget {
+  const InfoScreen({super.key, this.content});
+  final GuestInfoContent? content;
+  @override
+  State<InfoScreen> createState() => _InfoScreenState();
+}
+
+class _InfoScreenState extends State<InfoScreen> {
+  bool refreshing = false;
+  Future<void> _refresh() async {
+    if (refreshing) return;
+    setState(() => refreshing = true);
+    try {
+      await ConfigService.instance.refresh();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr('guest.infoRefreshFailed'))));
+    } finally {
+      if (mounted) setState(() => refreshing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GuestPalette.of(context);
+    final data = widget.content ?? GuestInfoContent.current();
+    final safeItems = data.items('info.safe.title', 'phone');
+    final wifi = data.items('info.wifi.title', 'wifi');
+    final transport = data.items(
+      'info.transportAndParking.title',
+      'local_parking',
+    );
+    return Theme(
+      data: p.theme(context),
+      child: Scaffold(
+        backgroundColor: p.canvas,
+        body: Column(
           children: [
-            Flexible(
-              child:
-                  Text(tr('info.fastaWear.text'), style: AppTextStyles.normal),
+            GuestMasthead(
+              title: tr('bottomNavigation.information'),
+              subtitle: 'Hobro · Foreningen Alea',
+              action: widget.content != null
+                  ? null
+                  : IconButton(
+                      tooltip: tr('guest.refreshInfo'),
+                      onPressed: refreshing ? null : _refresh,
+                      icon: refreshing
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.refresh, color: p.ink)),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _safety(context, p, safeItems),
+                  const SizedBox(height: 24),
+                  GuestSectionHeading(tr('guest.practical')),
+                  const SizedBox(height: 8),
+                  _safetyEntry(
+                      context,
+                      p,
+                      Icons.menu_book_outlined,
+                      tr('guest.glossary'),
+                      tr('guest.onWebsite'),
+                      Uri.parse(context.locale.languageCode == 'da'
+                          ? 'https://fastaval.dk/ordbog/'
+                          : 'https://fastaval.dk/en/ordbog/')),
+                  const SizedBox(height: 8),
+                  _safetyEntry(
+                      context,
+                      p,
+                      Icons.explore_outlined,
+                      tr('guest.newToFastaval'),
+                      tr('guest.onWebsite'),
+                      Uri.parse(context.locale.languageCode == 'da'
+                          ? 'https://fastaval.dk/ny-paa-fastaval/'
+                          : 'https://fastaval.dk/en/new-to-fastaval/')),
+                  const SizedBox(height: 8),
+                  _hours(context, p, data.services, data.stores),
+                  if (wifi.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _configPanel(
+                      context,
+                      p,
+                      tr('info.wifi.title'),
+                      Icons.wifi,
+                      wifi,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  _textPanel(
+                    p,
+                    tr('info.lostAndFound.title'),
+                    Icons.move_to_inbox_outlined,
+                    tr('info.lostAndFound.text'),
+                  ),
+                  if (transport.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _configPanel(
+                      context,
+                      p,
+                      tr('info.transportAndParking.title'),
+                      Icons.local_parking,
+                      transport,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  _textPanel(
+                    p,
+                    tr('info.fastaWear.title'),
+                    Icons.shopping_bag_outlined,
+                    tr('info.fastaWear.text'),
+                  ),
+                  for (final item in safeItems.where(
+                    (i) => i['text'] == 'info.safe.heroForce',
+                  )) ...[
+                    const SizedBox(height: 10),
+                    _configPanel(
+                      context,
+                      p,
+                      tr('info.safe.heroForce'),
+                      Icons.volunteer_activism_outlined,
+                      [item],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
-
-Widget _buildLostFoundCard() => textAndIconCard(
-      tr('info.lostAndFound.title'),
-      Icons.move_to_inbox,
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
-        child: Row(
-          children: [
-            Text(tr('info.lostAndFound.text'), style: AppTextStyles.normal)
-          ],
-        ),
-      ),
-    );
-
-Widget _buildOpenHoursCard() => textAndIconCard(
-      tr('info.openHours.title'),
-      Icons.access_time,
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
-        child: Column(
-          children: [
-            Builder(builder: (_) {
-              final svc = ConfigService.instance.getServiceOpeningHours();
-              final stores = ConfigService.instance.getStoreOpeningHours();
-              final children = <Widget>[];
-
-              // Render service opening hours only for entries present in remote config
-              svc.entries.toList()
-                ..sort((a, b) => a.key.compareTo(b.key))
-                ..forEach((entry) {
-                  final serviceKey = entry.key;
-                  final days = Map<String, String>.from(entry.value);
-                  if (days.isEmpty) return;
-
-                  children.add(
-                      textRowHeader(tr('info.openHours.$serviceKey.title')));
-
-                  final dayEntries = days.entries.toList()
-                    ..sort((a, b) => a.key.compareTo(b.key));
-                  for (var d in dayEntries) {
-                    children.add(twoTextRow(
-                      tr('info.openHours.$serviceKey.${d.key}'),
-                      d.value,
-                      sidePadding: true,
-                    ));
-                  }
-
-                  children.add(SizedBox(height: 20));
-                });
-
-              // Divider between services and stores when both present
-              if (svc.isNotEmpty && stores.isNotEmpty) {
-                children.add(SizedBox(
-                    height: 1, child: Divider(color: AppColors.textPrimary)));
-                children.add(SizedBox(height: 20));
-              }
-
-              // Render store opening hours only for entries present in remote config
-              stores.entries.toList()
-                ..sort((a, b) => a.key.compareTo(b.key))
-                ..forEach((entry) {
-                  final storeKey = entry.key;
-                  final storeMap = Map<String, dynamic>.from(entry.value);
-                  if (storeMap.isEmpty) return;
-
-                  // Title and location come from Remote Config now.
-                  final rawTitle = storeMap['title']?.toString() ?? storeKey;
-                  final rawLocation = storeMap['location']?.toString() ?? '';
-
-                  final displayTitle =
-                      rawTitle.contains('.') ? tr(rawTitle) : rawTitle;
-                  final displayLocation =
-                      rawLocation.contains('.') ? tr(rawLocation) : rawLocation;
-                  final header = displayLocation.isNotEmpty
-                      ? '$displayTitle @ $displayLocation'
-                      : displayTitle;
-
-                  // Build day rows either from the new `days` array format
-                  // or fall back to legacy `day1`, `day2`, ... keys.
-                  final dayRows = <Widget>[];
-
-                  final daysArray = (storeMap['days'] is List)
-                      ? List<dynamic>.from(storeMap['days'] as List)
-                      : <dynamic>[];
-
-                  if (daysArray.isNotEmpty) {
-                    // helper: translate parts separated by '-' (e.g. "days.thu.short-days.sat.short")
-                    String translateComposite(String raw) {
-                      if (raw.isEmpty) return '';
-                      return raw
-                          .split('-')
-                          .map((part) => part.contains('.') ? tr(part) : part)
-                          .join('-');
-                    }
-
-                    for (var item in daysArray) {
-                      if (item is Map) {
-                        final rawLabel = item['title']?.toString() ?? '';
-                        final label = translateComposite(rawLabel);
-                        final time = item['time']?.toString() ?? '';
-                        if (label.isEmpty && time.isEmpty) continue;
-                        dayRows.add(twoTextRow(label, time, sidePadding: true));
-                      }
-                    }
-                  } else {
-                    // legacy fallback: day1/day2/... keys
-                    final dayEntries = storeMap.entries
-                        .where((e) => e.key.startsWith('day'))
-                        .toList()
-                      ..sort((a, b) => a.key.compareTo(b.key));
-
-                    for (var d in dayEntries) {
-                      dayRows.add(twoTextRow(
-                        tr('info.stores.$storeKey.${d.key}'),
-                        d.value.toString(),
-                        sidePadding: true,
-                      ));
-                    }
-                  }
-
-                  // If there are no day rows, skip rendering this store entirely.
-                  if (dayRows.isEmpty) return;
-
-                  children.add(textRowHeader(header));
-                  children.addAll(dayRows);
-                  children.add(SizedBox(height: 10));
-                });
-
-              return Column(children: children);
-            }),
-            SizedBox(height: 10),
-          ],
-        ),
-      ),
-    );
-
-Widget _buildSafeFastavalCard() {
-  final boxes = ConfigService.instance.getInfoScreenBoxes();
-  final safeBox = boxes.firstWhere(
-    (b) =>
-        b is Map && (b['title'] == 'info.safe.title' || b['icon'] == 'phone'),
-    orElse: () => null,
-  );
-
-  if (safeBox == null) {
-    return SizedBox.shrink();
   }
 
-  final items = (safeBox['items'] as List<dynamic>?) ?? [];
-  final children = <Widget>[];
-  for (var i = 0; i < items.length; i++) {
-    final item = items[i] as Map<String, dynamic>;
-    final textKey = item['text']?.toString() ?? '';
-    final display =
-        item['valueDisplay']?.toString() ?? item['value']?.toString() ?? '';
-    final value = item['value']?.toString() ?? '';
-    final type = item['type']?.toString() ?? '';
-
-    if (type == 'phone') {
-      children.add(twoTextRowWithTapAction(
-          tr(textKey), display, Uri(scheme: 'tel', path: value)));
-    } else if (type == 'email') {
-      children.add(twoTextRowWithTapAction(
-          tr(textKey), display, Uri(scheme: 'mailto', path: value)));
-    } else {
-      children.add(twoTextRow(tr(textKey), display, sidePadding: true));
+  Widget _safety(BuildContext context, GuestPalette p, List<Map> items) {
+    Map? find(String key) {
+      for (final item in items) {
+        if (item['text'] == key && _value(item).isNotEmpty) return item;
+      }
+      return null;
     }
 
-    if (i < items.length - 1) children.add(SizedBox(height: 10));
+    final host = find('info.safe.safetyHost');
+    final general = find('info.safe.dutyGeneral');
+    final mail = find('info.safe.safetyMail');
+    final official = context.locale.languageCode == 'da'
+        ? 'https://fastaval.dk/tryghedsvaerter/'
+        : 'https://fastaval.dk/en/safety-hosts/';
+    return GuestPanel(
+      highlighted: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GuestSectionHeading(
+            tr('guest.safetyTitle'),
+            icon: Icons.health_and_safety_outlined,
+            color: p.safetyInk,
+          ),
+          const SizedBox(height: 12),
+          _safetyEntry(
+            context,
+            p,
+            Icons.support_agent,
+            tr('guest.safetyHosts'),
+            tr('guest.safetyHostsHint'),
+            Uri.parse(official),
+          ),
+          const SizedBox(height: 8),
+          _safetyEntry(
+            context,
+            p,
+            Icons.self_improvement,
+            tr('guest.quietRoom'),
+            tr('guest.quietRoomHint'),
+            null,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tr('guest.safetyDescription'),
+            style: TextStyle(color: p.safetyInk, fontSize: 14, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          if (host != null &&
+              host['type'] == 'phone' &&
+              _uri(host) != null) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => _open(context, _uri(host)!),
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.safetyAction,
+                  foregroundColor: p.safetyActionInk,
+                  minimumSize: const Size(48, 48),
+                ),
+                child: Text(
+                  '${tr('guest.callSafetyHosts')} · ${_display(host)}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else ...[
+            Text(
+              tr('guest.safetyContactUnavailable'),
+              style: TextStyle(color: p.safetyInk),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (general != null) ...[
+            _configRow(context, p, general, color: p.safetyInk),
+            const SizedBox(height: 8),
+          ],
+          if (mail != null) ...[
+            _configRow(context, p, mail, color: p.safetyInk),
+            Text(
+              tr('guest.safeMailHint'),
+              style: TextStyle(color: p.safetyInk, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final item in items.where(
+            (i) => !{
+              'info.safe.safetyHost',
+              'info.safe.dutyGeneral',
+              'info.safe.safetyMail',
+              'info.safe.heroForce',
+            }.contains(i['text']),
+          ))
+            _configRow(context, p, item, color: p.safetyInk),
+          TextButton(
+            onPressed: () =>
+                _open(context, Uri.parse('https://fastaval.dk/tryghed/')),
+            style: TextButton.styleFrom(
+              foregroundColor: p.safetyInk,
+              minimumSize: const Size(48, 48),
+            ),
+            child: Text(
+              tr('guest.safetyMore'),
+              style: const TextStyle(decoration: TextDecoration.underline),
+            ),
+          ),
+          Divider(color: p.subtleOutline),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                tr('guest.immediateDanger'),
+                style: TextStyle(
+                  color: p.safetyInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              FilledButton(
+                onPressed: () =>
+                    _open(context, Uri(scheme: 'tel', path: '112')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.error,
+                  foregroundColor:
+                      p.dark ? const Color(0xFF410002) : Colors.white,
+                  minimumSize: const Size(48, 48),
+                ),
+                child: Text(tr('guest.call112')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
-  return textAndIconCard(
-    tr('info.safe.title'),
-    Icons.phone,
-    Padding(
-      padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
-      child: Column(children: children),
-    ),
-  );
-}
+  Widget _safetyEntry(
+    BuildContext context,
+    GuestPalette p,
+    IconData icon,
+    String title,
+    String detail,
+    Uri? uri,
+  ) =>
+      Material(
+        color: p.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: p.subtleOutline),
+        ),
+        child: InkWell(
+          onTap: uri == null ? null : () => _open(context, uri),
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(icon, color: p.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                            color: p.ink, fontWeight: FontWeight.w700),
+                      ),
+                      Text(detail,
+                          style: TextStyle(color: p.muted, fontSize: 13)),
+                    ],
+                  ),
+                ),
+                if (uri != null) Icon(Icons.chevron_right, color: p.ink),
+              ],
+            ),
+          ),
+        ),
+      );
 
-Widget _buildTransportCard() {
-  final boxes = ConfigService.instance.getInfoScreenBoxes();
-  final transportBox = boxes.firstWhere(
-    (b) =>
-        b is Map &&
-        (b['title'] == 'info.transportAndParking.title' ||
-            b['icon'] == 'local_parking'),
-    orElse: () => null,
-  );
+  String _value(Map item) => item['value']?.toString().trim() ?? '';
+  String _display(Map item) =>
+      item['valueDisplay']?.toString().trim() ?? _value(item);
+  String _translate(String raw) => raw.contains('.') ? tr(raw) : raw;
+  Uri? _uri(Map item) {
+    final value = _value(item);
+    if (item['type'] == 'phone' &&
+        RegExp(r'^\+?[0-9 ()-]{6,20}$').hasMatch(value) &&
+        value.replaceAll(RegExp(r'[^0-9]'), '').split('').any((d) => d != '0'))
+      return Uri(scheme: 'tel', path: value);
+    if (item['type'] == 'email' &&
+        RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value))
+      return Uri(scheme: 'mailto', path: value);
+    return null;
+  }
 
-  if (transportBox == null) return SizedBox.shrink();
-
-  final items = (transportBox['items'] as List<dynamic>?) ?? [];
-  final children = <Widget>[];
-  for (var i = 0; i < items.length; i++) {
-    final item = items[i] as Map<String, dynamic>;
-    final textKey = item['text']?.toString() ?? '';
-    final display =
-        item['valueDisplay']?.toString() ?? item['value']?.toString() ?? '';
-    final value = item['value']?.toString() ?? '';
-    final type = item['type']?.toString() ?? '';
-
-    if (type == 'phone') {
-      children.add(twoTextRowWithTapAction(
-          tr(textKey), display, Uri(scheme: 'tel', path: value)));
-    } else {
-      children.add(twoTextRow(tr(textKey), display, sidePadding: true));
+  Future<void> _open(BuildContext context, Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      /* Show the same honestly labelled failure state. */
     }
-
-    if (i < items.length - 1) children.add(SizedBox(height: 20));
+    if (context.mounted)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr('guest.cannotOpen'))));
   }
 
-  return textAndIconCard(
-    tr('info.transportAndParking.title'),
-    Icons.local_parking,
-    Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
-        child: Column(children: children)),
-  );
-}
-
-Widget _buildWifiCard() {
-  final boxes = ConfigService.instance.getInfoScreenBoxes();
-  final wifiBox = boxes.firstWhere(
-    (b) => b is Map && (b['title'] == 'info.wifi.title' || b['icon'] == 'wifi'),
-    orElse: () => null,
-  );
-
-  if (wifiBox == null) return SizedBox.shrink();
-
-  final items = (wifiBox['items'] as List<dynamic>?) ?? [];
-  final children = <Widget>[];
-  for (var i = 0; i < items.length; i++) {
-    final item = items[i] as Map<String, dynamic>;
-    final textKey = item['text']?.toString() ?? '';
-    final display =
-        item['valueDisplay']?.toString() ?? item['value']?.toString() ?? '';
-    children.add(twoTextRow(tr(textKey), display, sidePadding: true));
-    if (i < items.length - 1) children.add(SizedBox(height: 10));
+  Widget _configRow(
+    BuildContext context,
+    GuestPalette p,
+    Map item, {
+    Color? color,
+  }) {
+    final label = _translate(item['text']?.toString() ?? '');
+    final value = _display(item);
+    if (label.isEmpty || value.isEmpty) return const SizedBox.shrink();
+    final uri = _uri(item);
+    final fg = color ?? p.ink;
+    if (uri != null)
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () => _open(context, uri),
+          style: TextButton.styleFrom(
+            foregroundColor: fg,
+            minimumSize: const Size(48, 48),
+          ),
+          child: Text(
+            '$label · $value',
+            style: const TextStyle(decoration: TextDecoration.underline),
+            textAlign: TextAlign.start,
+          ),
+        ),
+      );
+    if (item['type'] == 'phone' || item['type'] == 'email')
+      return _labelValue(context, p, label, tr('guest.notProvided'), color: fg);
+    return _labelValue(context, p, label, value, color: fg);
   }
 
-  return textAndIconCard(
-    tr('info.wifi.title'),
-    Icons.wifi,
-    Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 24, 16),
+  Widget _labelValue(
+    BuildContext context,
+    GuestPalette p,
+    String label,
+    String value, {
+    Color? color,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final fg = color ?? p.ink;
+            final vertical = constraints.maxWidth < 270 ||
+                MediaQuery.textScalerOf(context).scale(14) > 20;
+            final left = Text(label, style: TextStyle(color: fg));
+            final right = Text(
+              value,
+              style: TextStyle(color: fg, fontWeight: FontWeight.w600),
+            );
+            return vertical
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [left, right],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: left),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: right,
+                        ),
+                      ),
+                    ],
+                  );
+          },
+        ),
+      );
+
+  Widget _configPanel(
+    BuildContext context,
+    GuestPalette p,
+    String title,
+    IconData icon,
+    List<Map> items,
+  ) =>
+      GuestPanel(
         child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: children)),
-  );
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GuestSectionHeading(title, icon: icon),
+            const SizedBox(height: 8),
+            for (final item in items) _configRow(context, p, item),
+          ],
+        ),
+      );
+  Widget _textPanel(GuestPalette p, String title, IconData icon, String text) =>
+      GuestPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GuestSectionHeading(title, icon: icon),
+            const SizedBox(height: 8),
+            Text(text, style: TextStyle(color: p.ink, height: 1.4)),
+          ],
+        ),
+      );
+
+  Widget _hours(
+    BuildContext context,
+    GuestPalette p,
+    Map<String, Map<String, String>> services,
+    Map<String, dynamic> stores,
+  ) {
+    final rows = <Widget>[];
+    for (final entry in services.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key))) {
+      if (entry.value.isEmpty) continue;
+      rows.add(
+        _hoursGroup(p, tr('info.openHours.${entry.key}.title'), [
+          for (final day
+              in entry.value.entries.toList()
+                ..sort((a, b) => a.key.compareTo(b.key)))
+            _labelValue(
+              context,
+              p,
+              tr('info.openHours.${entry.key}.${day.key}'),
+              day.value,
+            ),
+        ]),
+      );
+    }
+    for (final entry in stores.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key))) {
+      if (entry.value is! Map) continue;
+      final values = entry.value as Map;
+      final title = _translate(values['title']?.toString() ?? entry.key);
+      final location = _translate(values['location']?.toString() ?? '');
+      final labels = <Widget>[];
+      if (values['days'] is List && (values['days'] as List).isNotEmpty) {
+        for (final day in (values['days'] as List).whereType<Map>()) {
+          final label = (day['title']?.toString() ?? '')
+              .split('-')
+              .map(_translate)
+              .join('-');
+          final time = day['time']?.toString() ?? '';
+          if (label.isNotEmpty || time.isNotEmpty)
+            labels.add(_labelValue(context, p, label, time));
+        }
+      } else {
+        for (final day in values.entries
+            .where((e) => e.key.toString().startsWith('day'))
+            .toList()
+          ..sort((a, b) => a.key.toString().compareTo(b.key.toString()))) {
+          labels.add(
+            _labelValue(
+              context,
+              p,
+              tr('info.stores.${entry.key}.${day.key}'),
+              day.value.toString(),
+            ),
+          );
+        }
+      }
+      if (labels.isNotEmpty)
+        rows.add(
+          _hoursGroup(
+            p,
+            location.isEmpty ? title : '$title · $location',
+            labels,
+          ),
+        );
+    }
+    return GuestPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GuestSectionHeading(
+            tr('info.openHours.title'),
+            icon: Icons.access_time,
+          ),
+          const SizedBox(height: 6),
+          if (rows.isEmpty)
+            Text(tr('guest.hoursUnavailable'), style: TextStyle(color: p.muted))
+          else
+            ...rows,
+        ],
+      ),
+    );
+  }
+
+  Widget _hoursGroup(GuestPalette p, String title, List<Widget> children) =>
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        title: Text(
+          title,
+          style: TextStyle(color: p.ink, fontWeight: FontWeight.w600),
+        ),
+        iconColor: p.accent,
+        collapsedIconColor: p.ink,
+        children: children,
+      );
 }

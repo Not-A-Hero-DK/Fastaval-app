@@ -5,10 +5,13 @@
     "gds": "Heltestyrke",
     "junior": "Junior",
     "magic": "Magic spil",
-    "ottoviteter": "Aktivitet",
+    "ottoviteter": "FastaQuest",
     "rolle": "Spiller",
     "spilleder": "Spilleder",
-    "system": "Aktivitet"
+    "system": "Aktivitet",
+    "live": "Live",
+    "workshop": "Workshop",
+    "figur": "Figurspil"
   },
   "app": {
     "title": "Fastaval"
@@ -314,5 +317,42 @@
   },
   "settings": {
     "title": "Indstillinger"
+  },
+  "guest": {
+    "activity": "Aktivitet",
+    "practical": "Praktiske oplysninger",
+    "safetyTitle": "Trivsel og tryghed",
+    "safetyHosts": "Tryghedsværter",
+    "safetyHostsHint": "Samtale og støtte",
+    "quietRoom": "Stillerum",
+    "quietRoomHint": "Spørg i Informationen, hvis du har brug for en rolig pause.",
+    "safetyDescription": "Du kan tale med tryghedsværterne, hvis du føler dig alene, overvældet eller utryg. En arrangør i nærheden kan hjælpe dig videre.",
+    "callSafetyHosts": "Ring til tryghedsværterne",
+    "safetyContactUnavailable": "Kontaktoplysningerne er ikke tilgængelige lige nu. Spørg en arrangør eller brug den officielle vejledning.",
+    "safeMailHint": "Safe-mail er ikke til akut hjælp under Fastaval.",
+    "safetyMore": "Mere om trivsel og tryghed",
+    "immediateDanger": "Akut fare?",
+    "call112": "Ring 112",
+    "cannotOpen": "Kunne ikke åbne linket.",
+    "notProvided": "Ikke oplyst",
+    "hoursUnavailable": "Åbningstiderne er ikke tilgængelige lige nu.",
+    "programUnpublished": "Programmet er ikke tilgængeligt endnu.",
+    "programEmpty": "Der er ingen aktiviteter denne dag.",
+    "programFailed": "Programmet kunne ikke hentes.",
+    "retry": "Prøv igen",
+    "past": "Afholdt",
+    "roomUnmarked": "Det præcise sted er ikke markeret på et kort her.",
+    "hourShort": "t",
+    "minuteShort": "min",
+    "translationFallback": "Vises på det andet sprog, da en oversættelse mangler.",
+    "bookmarkNote": "Favoritter gemmes på denne enhed. Du bliver ikke tilmeldt en aktivitet ved at gemme den.",
+    "roleplay": "Rollespil",
+    "refreshInfo": "Opdater praktisk information",
+    "infoRefreshFailed": "Informationen kunne ikke opdateres.",
+    "glossary": "Fastaval-ordbog",
+    "newToFastaval": "Ny på Fastaval",
+    "onWebsite": "Læs på hjemmesiden",
+    "unreadNotifications": "Ulæste notifikationer",
+    "duration": "Varighed"
   }
 }

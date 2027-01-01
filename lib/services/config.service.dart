@@ -28,6 +28,10 @@ class ConfigService {
     await _remoteConfig.fetchAndActivate();
   }
 
+  Future<void> refresh() async {
+    await _remoteConfig.fetchAndActivate();
+  }
+
   String getRemoteConfig(String string) {
     return _remoteConfig.getString(string);
   }

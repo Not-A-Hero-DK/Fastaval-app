@@ -18,6 +18,8 @@ class ProgramController extends GetxController {
   RxMap activityItemForDay = {}.obs;
   RxMap activityRunForDay = {}.obs;
   RxList<String> eventDates = <String>[].obs;
+  final loadingDays = <String>{}.obs;
+  final failedDays = <String>{}.obs;
 
   Future<void> init() async {
     eventDates.value = ConfigService.instance.getDates();
@@ -30,7 +32,13 @@ class ProgramController extends GetxController {
   }
 
   Future<void> addDayToList(String day) async {
-    await activitiesService.getDay(day).then((list) {
+    if (loadingDays.contains(day)) return;
+    loadingDays.add(day);
+    failedDays.remove(day);
+    try {
+      final list = await activitiesService
+          .getDay(day)
+          .timeout(const Duration(seconds: 15));
       List runlist = [];
       activityItemForDay[day] = list;
 
@@ -50,7 +58,11 @@ class ProgramController extends GetxController {
       }
 
       activityRunForDay[day] = runlist..sort((a, b) => a.start - b.start);
-    });
+    } catch (_) {
+      failedDays.add(day);
+    } finally {
+      loadingDays.remove(day);
+    }
   }
 
   Future<void> getFavoritesFromStorage() async {

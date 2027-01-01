@@ -11,7 +11,7 @@ import 'package:fastaval_app/models/activity_run.model.dart';
 import 'package:fastaval_app/widgets/widgets.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:fastaval_app/widgets/guest/activity_detail.dart';
 import 'package:get/get.dart';
 
 class FavoritesScreen extends StatelessWidget {
@@ -55,6 +55,10 @@ class FavoritesScreen extends StatelessWidget {
   Widget buildFavorites() {
     var sortedFavorites = programCtrl.favorites
         .map((id) => programCtrl.runs[id])
+        .whereType<ActivityRun>()
+        .where(
+          (run) => programCtrl.activities[run.activity] is ActivityItem,
+        )
         .toList()
       ..sort((a, b) => a.start - b.start);
 
@@ -74,8 +78,10 @@ class FavoritesScreen extends StatelessWidget {
             ],
           )
         : Padding(
-            child:
-                Text(tr('favorites.noFavorites'), style: AppTextStyles.normal),
+            child: Text(
+              tr('favorites.noFavorites'),
+              style: AppTextStyles.normal,
+            ),
             padding: EdgeInsets.fromLTRB(16, 48, 16, 48),
           );
   }
@@ -90,11 +96,7 @@ class FavoritesScreen extends StatelessWidget {
     );
 
     return InkWell(
-      onTap: () => showDialog(
-        context: Get.context!,
-        builder: activityDialog,
-        routeSettings: RouteSettings(arguments: run),
-      ),
+      onTap: () => openGuestActivity(Get.context!, programCtrl, activity, run),
       child: Container(
         decoration: BoxDecoration(
           boxShadow: [
@@ -160,152 +162,6 @@ class FavoritesScreen extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget activityDialog(BuildContext context) {
-    ScrollController scrollController = ScrollController();
-    ActivityRun run = ModalRoute.of(context)!.settings.arguments as ActivityRun;
-    ActivityItem activity = programCtrl.activities[run.activity];
-
-    return AlertDialog(
-      insetPadding: EdgeInsets.all(10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      contentPadding: EdgeInsets.fromLTRB(20, 0, 20, 0),
-      actionsPadding: EdgeInsets.all(5),
-      actions: [
-        Padding(
-            padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange, elevation: 2),
-                  onPressed: () => {
-                    HapticFeedback.mediumImpact(),
-                    programCtrl.toggleFavorite(run.id),
-                    Navigator.pop(context)
-                  },
-                  child: Row(
-                    children: [
-                      Icon(
-                        CupertinoIcons.heart_fill,
-                        color: Colors.white,
-                      ),
-                      SizedBox(width: 4),
-                      Text(tr('common.unfavorite'),
-                          style: TextStyle(color: Colors.white))
-                    ],
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white, elevation: 2),
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(tr('common.close'),
-                      style: TextStyle(color: Colors.deepOrange)),
-                ),
-              ],
-            ))
-      ],
-      backgroundColor: AppColors.background,
-      surfaceTintColor: AppColors.background,
-      titlePadding: EdgeInsets.fromLTRB(0, 0, 0, 5),
-      title: Stack(
-        children: [
-          Column(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(4),
-                    topRight: Radius.circular(4),
-                  ),
-                  image: DecorationImage(
-                    image: AssetImage(getActivityImageLocation(activity.type)),
-                    fit: BoxFit.fitWidth,
-                    alignment: Alignment.topCenter,
-                  ),
-                ),
-                height: 150,
-              ),
-              SizedBox(height: 8),
-              Padding(
-                padding: EdgeInsets.fromLTRB(10, 0, 10, 0),
-                child: Text(
-                  context.locale.languageCode == 'da'
-                      ? activity.daTitle
-                      : activity.enTitle,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          )
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                '${tr('common.type')}: ',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(tr('activityType.${activity.type}')),
-            ],
-          ),
-          SizedBox(height: 8),
-          Row(
-            children: [
-              Text(
-                '${tr('common.time')}: ',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(
-                "${formatDay(run.start)} ${formatTime(run.start)} - ${formatTime(run.stop)}",
-              ),
-            ],
-          ),
-          SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${tr('common.place')}: ',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Flexible(child: Text(run.localeName)),
-            ],
-          ),
-          if (activity.daText.isNotEmpty) ...[
-            SizedBox(height: 8),
-            Text(
-              '${tr('common.description')}:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 8),
-            SizedBox(
-              height: 250,
-              child: Scrollbar(
-                controller: scrollController,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(0, 0, 8, 0),
-                  controller: scrollController,
-                  child: Text(
-                    Get.locale?.languageCode == 'da'
-                        ? activity.daText
-                        : activity.enText,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
