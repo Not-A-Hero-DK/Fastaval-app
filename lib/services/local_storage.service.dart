@@ -11,7 +11,7 @@ class LocalStorageService {
   Future<void> setString(String key, String value) async {
     var preferences = await SharedPreferences.getInstance();
 
-    preferences.setString(key, value);
+    await preferences.setString(key, value);
   }
 
   Future<void> deleteString(String key) async {

@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:fastaval_app/controllers/boardgame.controller.dart';
 import 'package:fastaval_app/models/user.model.dart';
+import 'package:fastaval_app/services/config.service.dart';
 import 'package:fastaval_app/services/user.service.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
@@ -15,6 +14,7 @@ class AppController extends GetxController {
   final userUpdateTime = 0.obs;
   final Rx<PackageInfo?> packageInfo = Rx<PackageInfo?>(null);
   User user = User();
+  bool _sessionChanged = false;
 
   void updateLoggedIn(bool status) {
     loggedIn(status);
@@ -31,20 +31,34 @@ class AppController extends GetxController {
 
   Future<void> fetchPackageInfo() async {
     try {
-      packageInfo.value = await PackageInfo.fromPlatform();
+      packageInfo.value = await PackageInfo.fromPlatform().timeout(
+        const Duration(seconds: 2),
+      );
     } catch (e) {
       print('Failed to get package info: $e');
     }
   }
 
   Future<void> init() async {
-    await fetchPackageInfo();
-    await UserService().getUserFromStorage().then(
-          (newUser) => {
-            if (newUser != null) {updateUser(newUser), updateLoggedIn(true)},
-          },
-        );
-    await updateUserProfile();
+    if (!ConfigService.instance.apiAvailable.value) return;
+    try {
+      final stored = await UserService().getUserFromStorage().timeout(
+            const Duration(seconds: 2),
+          );
+      if (_sessionChanged || stored == null) return;
+      final verified = await fetchUser(
+        stored.id.toString(),
+        stored.password,
+        logoutOnFailure: false,
+      );
+      if (_sessionChanged) return;
+      verified.password = stored.password;
+      updateUser(verified);
+      updateLoggedIn(true);
+    } catch (_) {
+      // Missing network or malformed local session data leaves guest navigation
+      // available. Do not delete the saved session on an unverified error.
+    }
   }
 
   Future<void> updateUserProfile() async {
@@ -68,6 +82,8 @@ class AppController extends GetxController {
   }
 
   Future<void> login(String id, String password) async {
+    _sessionChanged = true;
+    if (!ConfigService.instance.apiAvailable.value) return;
     try {
       User newUser = await fetchUser(id, password);
       newUser.password = password;
@@ -83,6 +99,7 @@ class AppController extends GetxController {
   }
 
   void logout() {
+    _sessionChanged = true;
     // Only attempt to access BoardGameController if it's been registered
     BoardGameController? boardCtrl;
     if (Get.isRegistered<BoardGameController>()) {
@@ -98,6 +115,7 @@ class AppController extends GetxController {
 
     // If the controller exists, clear its selections. Otherwise skip.
     if (boardCtrl != null) {
+      boardCtrl.rankingsReady.value = false;
       boardCtrl.availableBoardgames.clear();
       boardCtrl.chosenBoardgames.clear();
     }

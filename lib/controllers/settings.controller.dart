@@ -21,15 +21,24 @@ class SettingsController extends GetxController {
   }
 
   Future<Locale> init() async {
-    String foundLanguage = await storageService.getString(kLangKey);
-    if (foundLanguage.isEmpty) {
-      var defaultLang = Get.deviceLocale!.languageCode == 'da' ? 'da' : 'en';
-      updateLanguage(defaultLang);
-      return Locale(defaultLang);
+    String foundLanguage = '';
+    try {
+      foundLanguage = await storageService
+          .getString(kLangKey)
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Fall back to the device language when preferences are unavailable.
     }
-
-    language(foundLanguage);
-    return Locale(foundLanguage);
+    final defaultLang =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'da'
+            ? 'da'
+            : 'en';
+    language(
+      foundLanguage == 'da' || foundLanguage == 'en'
+          ? foundLanguage
+          : defaultLang,
+    );
+    return Locale(language.value);
   }
 
   void setContext(BuildContext context) {

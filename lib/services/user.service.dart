@@ -74,15 +74,18 @@ class UserService {
       );
 }
 
-Future<User> fetchUser(String userId, String password) async {
-  var response = await http.get(
-    Uri.parse('$baseUrl/v3/user/$userId?pass=$password'),
-  );
+Future<User> fetchUser(String userId, String password,
+    {bool logoutOnFailure = true}) async {
+  var response = await http
+      .get(
+        Uri.parse('$baseUrl/v3/user/$userId?pass=$password'),
+      )
+      .timeout(const Duration(seconds: 12));
   if (response.statusCode == 200) {
     return User.fromJson(jsonDecode(response.body));
   }
-  appController.logout();
-  throw Exception('Failed to load login. Logging out');
+  if (logoutOnFailure) appController.logout();
+  throw Exception('Failed to load login');
 }
 
 Future<void> sendFCMTokenToInfosys(User user) async {

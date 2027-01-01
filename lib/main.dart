@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:fastaval_app/controllers/app.controller.dart';
 import 'package:fastaval_app/controllers/boardgame.controller.dart';
@@ -6,7 +8,6 @@ import 'package:fastaval_app/controllers/program.controller.dart';
 import 'package:fastaval_app/controllers/settings.controller.dart';
 import 'package:fastaval_app/core/theme/app_colors.dart';
 import 'package:fastaval_app/core/theme/app_theme.dart';
-import 'package:fastaval_app/firebase_options.dart';
 import 'package:fastaval_app/screens/home.screen.dart';
 import 'package:fastaval_app/services/config.service.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -24,16 +25,13 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await ConfigService.instance.initConfig();
   tz.initializeTimeZones();
-
+  await EasyLocalization.ensureInitialized();
   await Get.put(SettingsController()).init();
-  await Get.put(AppController()).init();
-  await Get.put(BoardGameController()).init();
-  await Get.put(ProgramController()).init();
-  await Get.put(NotificationController()).init();
+  final app = Get.put(AppController());
+  final boardgames = Get.put(BoardGameController());
+  final program = Get.put(ProgramController());
+  final notifications = Get.put(NotificationController());
 
   runApp(
     EasyLocalization(
@@ -45,6 +43,33 @@ void main() async {
       child: MyApp(),
     ),
   );
+  // Render the guest shell before starting any remote or signed-in work.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    try {
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
+    } catch (_) {
+      // Messaging is optional; a platform failure cannot block guest services.
+    }
+    unawaited(program.init());
+    unawaited(app.fetchPackageInfo());
+    unawaited(notifications.init());
+    unawaited(_loadServices(app, boardgames));
+  });
+}
+
+Future<void> _loadServices(
+  AppController app,
+  BoardGameController boardgames,
+) async {
+  await ConfigService.instance.initConfig();
+  // Neither session restoration nor voting/notification traffic gates the UI.
+  unawaited(boardgames.init());
+  await app.init();
+  if (app.loggedIn.value && !boardgames.rankingsReady.value) {
+    await boardgames.fetchAndSetInitialRankings();
+  }
 }
 
 class MyApp extends StatelessWidget {

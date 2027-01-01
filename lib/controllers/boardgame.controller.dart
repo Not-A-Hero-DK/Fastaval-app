@@ -21,14 +21,17 @@ class BoardGameController extends GetxController {
   RxInt listUpdatedAt = 0.obs;
   RxBool showSearchClear = false.obs;
   RxBool isLoading = false.obs;
+  final rankingsReady = false.obs;
+  final rankingsLoading = false.obs;
 
   Future<void> init() async {
     getBoardGames();
-    await fetchAndSetInitialRankings();
+    if (appCtrl.loggedIn.value && !rankingsReady.value)
+      await fetchAndSetInitialRankings();
   }
 
   void getBoardGames() {
-    fetchBoardgames().then((gamesList) => _updateBoardgameList(gamesList));
+    fetchBoardgames().then(_updateBoardgameList, onError: (Object _) {});
   }
 
   void _updateBoardgameList(List<Boardgame> gamesList) {
@@ -75,6 +78,11 @@ class BoardGameController extends GetxController {
   }
 
   Future<void> sendBoardgameRankings(int id, String pass) async {
+    if (!rankingsReady.value ||
+        rankingsLoading.value ||
+        isLoading.value ||
+        !appCtrl.loggedIn.value ||
+        appCtrl.user.id != id) return;
     isLoading(true);
     var url = Uri.parse('$baseUrl/boardgamerankings');
     var request = http.MultipartRequest('POST', url);
@@ -107,24 +115,30 @@ class BoardGameController extends GetxController {
   }
 
   Future<void> fetchAndSetInitialRankings() async {
-    activitiesService.fetchProgram().then((program) {
+    if (!appCtrl.loggedIn.value ||
+        appCtrl.user.id <= 0 ||
+        rankingsLoading.value) return;
+    final userId = appCtrl.user.id;
+    rankingsReady.value = false;
+    rankingsLoading.value = true;
+    try {
+      final program = await activitiesService.fetchProgram().timeout(
+            const Duration(seconds: 15),
+          );
       var boardgameList = program.activities
           .where((item) => item.type == "braet")
           .toList()
         ..sort((a, b) => a.titleDa.compareTo(b.titleDa));
 
-      availableBoardgames(boardgameList);
-    });
+      var url = Uri.parse('$baseUrl/boardgamerankings?id=$userId');
+      var response = await http.get(url).timeout(const Duration(seconds: 15));
 
-    var url = Uri.parse('$baseUrl/boardgamerankings?id=${appCtrl.user.id}');
-
-    try {
-      var response = await http.get(url);
-
+      if (!appCtrl.loggedIn.value || appCtrl.user.id != userId) return;
       if (response.statusCode == 200) {
         var data = jsonDecode(response.body);
         List<dynamic> rankings = data['rankings'] ?? [];
 
+        availableBoardgames(boardgameList);
         chosenBoardgames.clear();
 
         for (var rankingId in rankings) {
@@ -136,18 +150,22 @@ class BoardGameController extends GetxController {
             availableBoardgames.remove(game);
           }
         }
+        rankingsReady.value = true;
       } else {
         Fluttertoast.showToast(msg: tr("boardgames.vote.failedFetch"));
       }
     } catch (e) {
-      Fluttertoast.showToast(
-          msg: 'An error occurred while fetching rankings: $e');
+      Fluttertoast.showToast(msg: tr('boardgames.vote.failedFetch'));
+    } finally {
+      rankingsLoading.value = false;
     }
   }
 }
 
 Future<List<Boardgame>> fetchBoardgames() async {
-  var response = await http.get(Uri.parse('$baseUrl/v1/boardgames'));
+  var response = await http
+      .get(Uri.parse('$baseUrl/v1/boardgames'))
+      .timeout(const Duration(seconds: 15));
 
   if (response.statusCode == 200) {
     var boardgames = (jsonDecode(response.body) as List)

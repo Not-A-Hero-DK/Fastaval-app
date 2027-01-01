@@ -348,11 +348,23 @@
     "bookmarkNote": "Favoritter gemmes på denne enhed. Du bliver ikke tilmeldt en aktivitet ved at gemme den.",
     "roleplay": "Rollespil",
     "refreshInfo": "Opdater praktisk information",
-    "infoRefreshFailed": "Informationen kunne ikke opdateres.",
     "glossary": "Fastaval-ordbog",
     "newToFastaval": "Ny på Fastaval",
     "onWebsite": "Læs på hjemmesiden",
     "unreadNotifications": "Ulæste notifikationer",
-    "duration": "Varighed"
+    "duration": "Varighed",
+    "statusTitle": "Aktuelle oplysninger",
+    "infoLoading": "Henter information om Fastaval…",
+    "infoStale": "Viser de sidst hentede oplysninger om Fastaval. De kan have ændret sig.",
+    "infoUnavailable": "De aktuelle oplysninger om Fastaval er ikke tilgængelige.",
+    "safetyUnavailable": "De aktuelle sikkerheds- og kontaktoplysninger kan ikke bekræftes. Spørg arrangørerne i Informationen, og se den officielle hjemmeside, når du har forbindelse.",
+    "website": "Officiel hjemmeside (fastaval.dk)",
+    "websiteUnavailable": "Kunne ikke åbne fastaval.dk. Kontroller din internetforbindelse, og prøv igen.",
+    "programLoading": "Henter programmet…",
+    "programUnavailable": "Programmet er ikke tilgængeligt lige nu. Kontroller din forbindelse, og prøv igen.",
+    "programStale": "Viser sidst hentede aktiviteter. Programmet kan have ændret sig.",
+    "loginUnavailable": "Log ind er ikke tilgængeligt, før appen har hentet den aktuelle serverkonfiguration.",
+    "rankingLoading": "Henter brætspilsafstemningen…",
+    "favoritesUnavailable": "Dine favoritter er gemt, men oplysningerne om aktiviteterne er endnu ikke tilgængelige."
   }
 }

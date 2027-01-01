@@ -62,11 +62,13 @@ class NotificationController extends GetxController {
     }
 
     try {
-      var response = await http.get(
-        Uri.parse(
-          '$baseUrl/messages/${appController.user.id}?pass=${appController.user.password}',
-        ),
-      );
+      var response = await http
+          .get(
+            Uri.parse(
+              '$baseUrl/messages/${appController.user.id}?pass=${appController.user.password}',
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         return (jsonDecode(response.body) as List)

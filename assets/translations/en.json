@@ -348,11 +348,23 @@
     "bookmarkNote": "Favourites are saved on this device. Saving an activity does not register you for it.",
     "roleplay": "Role-playing game",
     "refreshInfo": "Refresh practical information",
-    "infoRefreshFailed": "Could not refresh information.",
     "glossary": "Fastaval glossary",
     "newToFastaval": "New to Fastaval",
     "onWebsite": "Read on the website",
     "unreadNotifications": "Unread notifications",
-    "duration": "Duration"
+    "duration": "Duration",
+    "statusTitle": "Festival information",
+    "infoLoading": "Loading festival information…",
+    "infoStale": "Showing the last available festival information. Details may have changed.",
+    "infoUnavailable": "Current festival information is unavailable.",
+    "safetyUnavailable": "Current safety and contact information cannot be verified. Ask staff at The Information for help; check the official website when you are online.",
+    "website": "Official website (fastaval.dk)",
+    "websiteUnavailable": "Could not open fastaval.dk. Check your internet connection and try again.",
+    "programLoading": "Loading programme…",
+    "programUnavailable": "The programme is unavailable right now. Check your connection and try again.",
+    "programStale": "Showing the last loaded activities. The programme may have changed.",
+    "loginUnavailable": "Sign in is unavailable until the app has retrieved the current server configuration.",
+    "rankingLoading": "Loading board game voting…",
+    "favoritesUnavailable": "Your favourites are saved, but their programme details are not available yet."
   }
 }

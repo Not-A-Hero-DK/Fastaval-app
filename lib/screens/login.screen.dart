@@ -4,6 +4,8 @@ import 'package:fastaval_app/controllers/notification.controller.dart';
 import 'package:fastaval_app/core/theme/app_colors.dart';
 import 'package:fastaval_app/core/theme/app_decorations.dart';
 import 'package:fastaval_app/core/theme/app_text_styles.dart';
+import 'package:fastaval_app/services/config.service.dart';
+import 'package:fastaval_app/widgets/guest_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -40,7 +42,18 @@ class LoginScreen extends StatelessWidget {
                 SizedBox(height: 16),
                 _buildPasswordInput(),
                 SizedBox(height: 48),
-                _buildLoginButton(),
+                Obx(() {
+                  final config = ConfigService.instance;
+                  if (config.apiAvailable.value) return _buildLoginButton();
+                  final loading = config.isRefreshing.value;
+                  return GuestStatus(
+                    message: tr(
+                      loading ? 'guest.infoLoading' : 'guest.loginUnavailable',
+                    ),
+                    loading: loading,
+                    retry: loading ? null : () => config.refresh(),
+                  );
+                }),
                 SizedBox(height: 16),
                 Text(tr('login.helpTitle'), style: AppTextStyles.label),
                 Text(textAlign: TextAlign.center, tr('login.helpText')),
@@ -56,7 +69,9 @@ class LoginScreen extends StatelessWidget {
         width: double.infinity,
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white, elevation: 2),
+            backgroundColor: Colors.white,
+            elevation: 2,
+          ),
           onPressed: () async => {
             HapticFeedback.heavyImpact(),
             await appCtrl.login(userIdInput.text, passwordInput.text),

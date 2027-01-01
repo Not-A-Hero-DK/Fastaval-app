@@ -2,7 +2,9 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:fastaval_app/core/theme/guest_palette.dart';
 import 'package:fastaval_app/services/config.service.dart';
 import 'package:fastaval_app/widgets/guest/guest_components.dart';
+import 'package:fastaval_app/widgets/guest_status.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// The same published config used by the legacy Info screen; injectable for
@@ -13,10 +15,10 @@ class GuestInfoContent {
     required this.services,
     required this.stores,
   });
-  factory GuestInfoContent.current() => GuestInfoContent(
-        boxes: ConfigService.instance.getInfoScreenBoxes(),
-        services: ConfigService.instance.getServiceOpeningHours(),
-        stores: ConfigService.instance.getStoreOpeningHours(),
+  factory GuestInfoContent.current(ConfigService config) => GuestInfoContent(
+        boxes: config.getInfoScreenBoxes(),
+        services: config.getServiceOpeningHours(),
+        stores: config.getStoreOpeningHours(),
       );
   final List<dynamic> boxes;
   final Map<String, Map<String, String>> services;
@@ -34,32 +36,28 @@ class GuestInfoContent {
 }
 
 class InfoScreen extends StatefulWidget {
-  const InfoScreen({super.key, this.content});
+  const InfoScreen({super.key, this.content, this.config});
   final GuestInfoContent? content;
+  final ConfigService? config;
   @override
   State<InfoScreen> createState() => _InfoScreenState();
 }
 
 class _InfoScreenState extends State<InfoScreen> {
-  bool refreshing = false;
-  Future<void> _refresh() async {
-    if (refreshing) return;
-    setState(() => refreshing = true);
-    try {
-      await ConfigService.instance.refresh();
-    } catch (_) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(tr('guest.infoRefreshFailed'))));
-    } finally {
-      if (mounted) setState(() => refreshing = false);
-    }
-  }
+  ConfigService get config => widget.config ?? ConfigService.instance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.content != null
+      ? _buildContent(context, widget.content!)
+      : Obx(() => _buildContent(context, GuestInfoContent.current(config)));
+
+  Widget _buildContent(BuildContext context, GuestInfoContent data) {
     final p = GuestPalette.of(context);
-    final data = widget.content ?? GuestInfoContent.current();
+    final refreshing = widget.content == null && config.isRefreshing.value;
+    final status = widget.content == null ? config.status.value : null;
+    final isLoading = refreshing || status == GuestInfoStatus.loading;
+    final fetchedAt =
+        widget.content == null ? config.snapshot.value?.fetchedAt : null;
     final safeItems = data.items('info.safe.title', 'phone');
     final wifi = data.items('info.wifi.title', 'wifi');
     final transport = data.items(
@@ -79,41 +77,85 @@ class _InfoScreenState extends State<InfoScreen> {
                   ? null
                   : IconButton(
                       tooltip: tr('guest.refreshInfo'),
-                      onPressed: refreshing ? null : _refresh,
-                      icon: refreshing
+                      onPressed: isLoading ? null : () => config.refresh(),
+                      icon: isLoading
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : Icon(Icons.refresh, color: p.ink)),
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.refresh, color: p.ink),
+                    ),
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _safety(context, p, safeItems),
+                  if (status != null && status != GuestInfoStatus.fresh) ...[
+                    GuestPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          GuestSectionHeading(tr('guest.statusTitle')),
+                          GuestStatus(
+                            padding: EdgeInsets.zero,
+                            message: tr(
+                              status == GuestInfoStatus.loading
+                                  ? 'guest.infoLoading'
+                                  : status == GuestInfoStatus.stale
+                                      ? 'guest.infoStale'
+                                      : 'guest.infoUnavailable',
+                            ),
+                            detail: fetchedAt == null
+                                ? null
+                                : '${tr('common.updated')} ${DateFormat.yMMMd(context.locale.languageCode).add_Hm().format(fetchedAt.toLocal())}',
+                            loading: isLoading,
+                            retry: isLoading ? null : () => config.refresh(),
+                          ),
+                          TextButton(
+                            onPressed: () => _open(
+                              context,
+                              Uri.https('fastaval.dk'),
+                              errorKey: 'guest.websiteUnavailable',
+                            ),
+                            child: Text(tr('guest.website')),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  _safety(context, p, safeItems,
+                      useOfflineHint:
+                          status != null && status != GuestInfoStatus.fresh),
                   const SizedBox(height: 24),
                   GuestSectionHeading(tr('guest.practical')),
                   const SizedBox(height: 8),
                   _safetyEntry(
-                      context,
-                      p,
-                      Icons.menu_book_outlined,
-                      tr('guest.glossary'),
-                      tr('guest.onWebsite'),
-                      Uri.parse(context.locale.languageCode == 'da'
+                    context,
+                    p,
+                    Icons.menu_book_outlined,
+                    tr('guest.glossary'),
+                    tr('guest.onWebsite'),
+                    Uri.parse(
+                      context.locale.languageCode == 'da'
                           ? 'https://fastaval.dk/ordbog/'
-                          : 'https://fastaval.dk/en/ordbog/')),
+                          : 'https://fastaval.dk/en/ordbog/',
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   _safetyEntry(
-                      context,
-                      p,
-                      Icons.explore_outlined,
-                      tr('guest.newToFastaval'),
-                      tr('guest.onWebsite'),
-                      Uri.parse(context.locale.languageCode == 'da'
+                    context,
+                    p,
+                    Icons.explore_outlined,
+                    tr('guest.newToFastaval'),
+                    tr('guest.onWebsite'),
+                    Uri.parse(
+                      context.locale.languageCode == 'da'
                           ? 'https://fastaval.dk/ny-paa-fastaval/'
-                          : 'https://fastaval.dk/en/new-to-fastaval/')),
+                          : 'https://fastaval.dk/en/new-to-fastaval/',
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   _hours(context, p, data.services, data.stores),
                   if (wifi.isNotEmpty) ...[
@@ -171,7 +213,8 @@ class _InfoScreenState extends State<InfoScreen> {
     );
   }
 
-  Widget _safety(BuildContext context, GuestPalette p, List<Map> items) {
+  Widget _safety(BuildContext context, GuestPalette p, List<Map> items,
+      {bool useOfflineHint = false}) {
     Map? find(String key) {
       for (final item in items) {
         if (item['text'] == key && _value(item).isNotEmpty) return item;
@@ -240,7 +283,9 @@ class _InfoScreenState extends State<InfoScreen> {
             const SizedBox(height: 8),
           ] else ...[
             Text(
-              tr('guest.safetyContactUnavailable'),
+              tr(useOfflineHint
+                  ? 'guest.safetyUnavailable'
+                  : 'guest.safetyContactUnavailable'),
               style: TextStyle(color: p.safetyInk),
             ),
             const SizedBox(height: 8),
@@ -370,7 +415,11 @@ class _InfoScreenState extends State<InfoScreen> {
     return null;
   }
 
-  Future<void> _open(BuildContext context, Uri uri) async {
+  Future<void> _open(
+    BuildContext context,
+    Uri uri, {
+    String errorKey = 'guest.cannotOpen',
+  }) async {
     try {
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } catch (_) {
@@ -379,7 +428,7 @@ class _InfoScreenState extends State<InfoScreen> {
     if (context.mounted)
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(tr('guest.cannotOpen'))));
+      ).showSnackBar(SnackBar(content: Text(tr(errorKey))));
   }
 
   Widget _configRow(
