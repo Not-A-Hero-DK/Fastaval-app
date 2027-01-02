@@ -76,6 +76,7 @@ class AppTextStyles {
   );
 
   static const TextStyle appBarTitle = TextStyle(
+    fontFamily: 'Roboto',
     color: AppColors.onPrimary,
     fontSize: 16,
     fontWeight: FontWeight.bold,

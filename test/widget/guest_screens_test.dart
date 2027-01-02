@@ -10,6 +10,7 @@ import 'package:fastaval_app/models/activity_item.model.dart';
 import 'package:fastaval_app/models/activity_run.model.dart';
 import 'package:fastaval_app/screens/info.screen.dart';
 import 'package:fastaval_app/screens/program.screen.dart';
+import 'package:fastaval_app/services/config.service.dart';
 import 'package:fastaval_app/widgets/guest/activity_detail.dart';
 import 'package:fastaval_app/widgets/guest/guest_components.dart';
 import 'package:flutter/material.dart';
@@ -289,7 +290,8 @@ void main() {
   testWidgets('Programme empty dates are distinct from a failed day', (
     tester,
   ) async {
-    final controller = ProgramController();
+    final controller = ProgramController(config: ConfigService());
+    controller.config.status.value = GuestInfoStatus.fresh;
     await pump(
       tester,
       ProgramScreen(controller: controller),
@@ -299,6 +301,7 @@ void main() {
       Brightness.light,
     );
     expect(find.text('The programme is not yet available.'), findsOneWidget);
+    controller.activityRunForDay['2027-03-25'] = [];
     controller.eventDates.add('2027-03-25');
     await tester.pumpAndSettle();
     expect(find.text('There are no activities on this day.'), findsOneWidget);
@@ -306,6 +309,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Could not load the programme.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('Failed refresh keeps loaded schedule and visible stale status', (
+    tester,
+  ) async {
+    final controller = programme();
+    controller.config.status.value = GuestInfoStatus.fresh;
+    await pump(tester, ProgramScreen(controller: controller),
+        const Locale('en'), 320, 2, Brightness.dark);
+    await openThursday(tester);
+    controller.failedDays.add('2027-03-25');
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Showing the last loaded activities. The programme may have changed.'),
+        findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text(activity.enTitle), 200,
+        scrollable: find
+            .byWidgetPredicate((widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down)
+            .last);
+    expect(find.text(activity.enTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Favourite action updates that occurrence, not the activity', (
@@ -367,6 +395,10 @@ void main() {
     expect(formatTimestampToDateTime(start).hour, 14);
     final summer = DateTime.utc(2027, 6, 1, 9).millisecondsSinceEpoch ~/ 1000;
     expect(formatTimestampToDateTime(summer).hour, 11);
+    final midnight =
+        DateTime.utc(2027, 3, 24, 23, 30).millisecondsSinceEpoch ~/ 1000;
+    final eventTime = formatTimestampToDateTime(midnight);
+    expect((eventTime.day, eventTime.hour, eventTime.minute), (25, 0, 30));
   });
   test('Guest palette retains approved light/dark tokens', () {
     const light = GuestPalette(dark: false);

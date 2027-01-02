@@ -79,7 +79,11 @@ class FavoritesScreen extends StatelessWidget {
           )
         : Padding(
             child: Text(
-              tr('favorites.noFavorites'),
+              tr(
+                programCtrl.favorites.isEmpty
+                    ? 'favorites.noFavorites'
+                    : 'guest.favoritesUnavailable',
+              ),
               style: AppTextStyles.normal,
             ),
             padding: EdgeInsets.fromLTRB(16, 48, 16, 48),
@@ -88,8 +92,7 @@ class FavoritesScreen extends StatelessWidget {
 
   Widget favoriteItem(ActivityRun run) {
     ActivityItem activity = programCtrl.activities[run.activity];
-    var title =
-        Get.locale!.languageCode == 'da' ? activity.daTitle : activity.enTitle;
+    var title = guestActivityTitle(activity, Get.locale?.languageCode ?? 'en');
     var activityType = tr('activityType.${activity.type}');
     var expired = DateTime.now().isAfter(
       DateTime.fromMillisecondsSinceEpoch(run.stop * 1000),

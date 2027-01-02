@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:fastaval_app/controllers/app.controller.dart';
 import 'package:fastaval_app/models/notification.model.dart';
-import 'package:fastaval_app/services/config.service.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
@@ -25,19 +24,24 @@ class NotificationController extends GetxController {
     });
   }
 
-  void getNotificationsAndSetWaiting() {
-    _fetchNotifications().then(
-      (notificationList) => {
-        _updateNotificationList(notificationList),
-        if (notificationList.isNotEmpty) setNotificationWaiting(),
-      },
-    );
+  void clearPrivateNotifications() {
+    notificationList.clear();
+    notificationsOnLastClear.value = 0;
+    notificationsWaiting.value = false;
   }
 
-  void getNotifications() {
-    _fetchNotifications().then(
-      (notificationList) => _updateNotificationList(notificationList),
-    );
+  void getNotificationsAndSetWaiting() => _loadNotifications(waiting: true);
+
+  void getNotifications() => _loadNotifications();
+
+  Future<void> _loadNotifications({bool waiting = false}) async {
+    final endpoint = appController.sessionApi;
+    final generation = appController.sessionGeneration;
+    if (endpoint == null) return;
+    final items = await _fetchNotifications(endpoint);
+    if (!appController.isCurrentSession(generation, endpoint)) return;
+    _updateNotificationList(items);
+    if (waiting && items.isNotEmpty) setNotificationWaiting();
   }
 
   void setNotificationWaiting() {
@@ -56,17 +60,19 @@ class NotificationController extends GetxController {
     );
   }
 
-  Future<List<InfosysNotification>> _fetchNotifications() async {
+  Future<List<InfosysNotification>> _fetchNotifications(String endpoint) async {
     if (appController.user.id <= 0) {
       return [];
     }
 
     try {
-      var response = await http.get(
-        Uri.parse(
-          '$baseUrl/messages/${appController.user.id}?pass=${appController.user.password}',
-        ),
-      );
+      var response = await http
+          .get(
+            Uri.parse(
+              '$endpoint/messages/${appController.user.id}?pass=${appController.user.password}',
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         return (jsonDecode(response.body) as List)

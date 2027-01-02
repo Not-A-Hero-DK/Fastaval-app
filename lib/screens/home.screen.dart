@@ -13,6 +13,7 @@ import 'package:fastaval_app/screens/more.screen.dart';
 import 'package:fastaval_app/screens/notifications.screen.dart';
 import 'package:fastaval_app/screens/profile.screen.dart';
 import 'package:fastaval_app/screens/program.screen.dart';
+import 'package:fastaval_app/services/config.service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -29,34 +30,54 @@ class HomeScreen extends StatefulWidget {
 class HomeScreenState extends State<HomeScreen> {
   final appCtrl = Get.find<AppController>();
   final notificationCtrl = Get.find<NotificationController>();
-  late final StreamSubscription<RemoteMessage> _messageOpened;
-  late final StreamSubscription<RemoteMessage> _messageReceived;
+  StreamSubscription<RemoteMessage>? _openedMessage;
+  StreamSubscription<RemoteMessage>? _foregroundMessage;
+  Worker? _messagingWorker;
 
   @override
   void initState() {
     super.initState();
-    _messageOpened =
-        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      if (message.notification != null) {
-        notificationCtrl.getNotifications();
-        notificationCtrl.clearNotificationsWaiting();
-        Get.to(() => NotificationsScreen(), transition: Transition.rightToLeft);
-      }
+    final config = ConfigService.instance;
+    _messagingWorker = ever(config.apiAvailable, (available) {
+      if (available) _subscribeMessaging();
     });
+    if (config.apiAvailable.value) _subscribeMessaging();
+  }
 
-    _messageReceived =
-        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      if (message.notification != null) {
-        HapticFeedback.vibrate();
-        notificationCtrl.getNotificationsAndSetWaiting();
-      }
-    });
+  void _subscribeMessaging() {
+    if (_openedMessage != null || _foregroundMessage != null) return;
+    try {
+      _openedMessage = FirebaseMessaging.onMessageOpenedApp.listen((
+        RemoteMessage message,
+      ) {
+        if (message.notification != null && appCtrl.loggedIn.value) {
+          notificationCtrl.getNotifications();
+          notificationCtrl.clearNotificationsWaiting();
+          Get.to(
+            () => NotificationsScreen(),
+            transition: Transition.rightToLeft,
+          );
+        }
+      });
+
+      _foregroundMessage = FirebaseMessaging.onMessage.listen((
+        RemoteMessage message,
+      ) {
+        if (message.notification != null && appCtrl.loggedIn.value) {
+          HapticFeedback.vibrate();
+          notificationCtrl.getNotificationsAndSetWaiting();
+        }
+      });
+    } catch (_) {
+      // Messaging may be unsupported or unavailable before Firebase is ready.
+    }
   }
 
   @override
   void dispose() {
-    _messageOpened.cancel();
-    _messageReceived.cancel();
+    _messagingWorker?.dispose();
+    _openedMessage?.cancel();
+    _foregroundMessage?.cancel();
     super.dispose();
   }
 
@@ -65,24 +86,29 @@ class HomeScreenState extends State<HomeScreen> {
     final p = GuestPalette.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-          statusBarColor: p.bar,
-          statusBarIconBrightness: p.dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: p.bar,
-          systemNavigationBarIconBrightness:
-              p.dark ? Brightness.light : Brightness.dark),
+        statusBarColor: p.bar,
+        statusBarIconBrightness: p.dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: p.bar,
+        systemNavigationBarIconBrightness:
+            p.dark ? Brightness.light : Brightness.dark,
+      ),
       child: Scaffold(
         backgroundColor: p.bar,
         body: SafeArea(
-            bottom: false,
-            child: Obx(() => _screens()[appCtrl.navIndex.value])),
-        bottomNavigationBar: Obx(() => GuestNavigationBar(
+          bottom: false,
+          child: Obx(() => _screens()[appCtrl.navIndex.value]),
+        ),
+        bottomNavigationBar: Obx(
+          () => GuestNavigationBar(
             items: bottomNavItems(),
             current: appCtrl.navIndex.value,
             unreadLabel: notificationCtrl.notificationsWaiting.value &&
                     notificationCtrl.notificationList.isNotEmpty
                 ? tr('guest.unreadNotifications')
                 : null,
-            onTap: onNavClick)),
+            onTap: onNavClick,
+          ),
+        ),
       ),
     );
   }

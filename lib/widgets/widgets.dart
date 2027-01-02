@@ -67,11 +67,8 @@ Widget textAndIconCard(String title, IconData icon, content) {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: AppTextStyles.cardHeader,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Expanded(child: Text(title, style: AppTextStyles.cardHeader)),
+              const SizedBox(width: 8),
               Icon(icon),
             ],
           ),

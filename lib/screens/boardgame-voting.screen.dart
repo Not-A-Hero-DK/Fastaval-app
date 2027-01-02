@@ -3,6 +3,7 @@ import 'package:fastaval_app/controllers/app.controller.dart';
 import 'package:fastaval_app/controllers/boardgame.controller.dart';
 import 'package:fastaval_app/core/theme/app_decorations.dart';
 import 'package:fastaval_app/models/activity.model.dart';
+import 'package:fastaval_app/widgets/guest_status.dart';
 import 'package:fastaval_app/widgets/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -25,6 +26,21 @@ class BoardgameVotingScreen extends StatelessWidget {
         decoration: AppDecorations.backgroundImage,
         padding: EdgeInsets.fromLTRB(8, 16, 8, 0),
         child: Obx(() {
+          if (!boardgameCtrl.rankingsReady.value) {
+            final loading = boardgameCtrl.rankingsLoading.value;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: GuestStatus(
+                message: tr(loading
+                    ? 'guest.rankingLoading'
+                    : 'boardgames.vote.failedFetch'),
+                loading: loading,
+                retry: loading
+                    ? null
+                    : () => boardgameCtrl.fetchAndSetInitialRankings(),
+              ),
+            );
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -184,10 +200,12 @@ class BoardgameVotingScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(8),
                   child: Obx(() {
                     return ElevatedButton(
-                      onPressed: () {
-                        boardgameCtrl.sendBoardgameRankings(
-                            appCtrl.user.id, appCtrl.user.password);
-                      },
+                      onPressed: boardgameCtrl.isLoading.value
+                          ? null
+                          : () {
+                              boardgameCtrl.sendBoardgameRankings(
+                                  appCtrl.user.id, appCtrl.user.password);
+                            },
                       child: boardgameCtrl.isLoading.value
                           ? SizedBox(
                               width: 24,
