@@ -110,7 +110,12 @@ void main() {
     );
     await config.initConfig();
     SharedPreferences.setMockInitialValues({
-      UserService.kUserKey: jsonEncode({'id': 123, 'password': 'test-only'}),
+      UserService.kUserKey: jsonEncode(User(
+        id: 123,
+        name: 'Test participant',
+        password: 'test-only',
+        sleep: Sleep(id: 1, access: 1, mattress: 0, areaName: '', areaId: ''),
+      ).toJson()),
     });
     var calls = 0;
     final app = Get.put(AppController(
