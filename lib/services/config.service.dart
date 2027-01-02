@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fastaval_app/firebase_options.dart';
@@ -7,7 +8,7 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:get/get.dart';
 
 const _defaultApi = 'https://infosys.fastaval.dk/api';
-String get baseUrl => ConfigService.instance.getRemoteConfig('API');
+String get baseUrl => ConfigService.instance.requireApi();
 
 enum GuestInfoStatus { loading, fresh, stale, unavailable }
 
@@ -29,7 +30,9 @@ class GuestConfigSnapshot {
   });
 
   factory GuestConfigSnapshot.fromJson(
-      Map<String, dynamic> json, DateTime now) {
+    Map<String, dynamic> json,
+    DateTime now,
+  ) {
     final fetchedAt = DateTime.parse(json['fetchedAt'] as String);
     if (fetchedAt.isAfter(now) || now.difference(fetchedAt) > maxAge) {
       throw const FormatException('Event configuration is expired');
@@ -60,7 +63,8 @@ class GuestConfigSnapshot {
           if (text is! String ||
               text.isEmpty ||
               display is! String ||
-              display.isEmpty) continue;
+              display.isEmpty)
+            continue;
           if (item['type'] == 'phone' &&
               (value is! String ||
                   (!RegExp(r'^\+?[0-9 ()-]{3,30}$').hasMatch(value) ||
@@ -86,17 +90,20 @@ class GuestConfigSnapshot {
     );
   }
 
-  bool get hasSafetyContact => boxes.any((box) =>
-      (box['title'] == 'info.safe.title' || box['icon'] == 'phone') &&
-      (box['items'] as List)
-          .any((item) => item['type'] == 'phone' || item['type'] == 'email'));
+  bool get hasSafetyContact => boxes.any(
+    (box) =>
+        (box['title'] == 'info.safe.title' || box['icon'] == 'phone') &&
+        (box['items'] as List).any(
+          (item) => item['type'] == 'phone' || item['type'] == 'email',
+        ),
+  );
 
   Map<String, dynamic> toJson() => {
-        'fetchedAt': fetchedAt.toIso8601String(),
-        'dates': dates,
-        'boxes': boxes,
-        'openingHours': openingHours,
-      };
+    'fetchedAt': fetchedAt.toIso8601String(),
+    'dates': dates,
+    'boxes': boxes,
+    'openingHours': openingHours,
+  };
 }
 
 class ConfigService {
@@ -104,19 +111,51 @@ class ConfigService {
     LocalStorageService? storage,
     Future<Map<String, dynamic>> Function()? fetch,
     DateTime Function()? now,
-  })  : _storage = storage ?? LocalStorageService(),
-        _fetch = fetch ?? _fetchRemote,
-        _now = now ?? DateTime.now;
+  }) : _storage = storage ?? LocalStorageService(),
+       _fetch = fetch ?? _fetchRemote,
+       _now = now ?? DateTime.now,
+       _scheduleExpiry = now == null;
 
   static final ConfigService instance = ConfigService();
   static const cacheKey = 'FASTAVAL_GUEST_CONFIGURATION_V1';
   final LocalStorageService _storage;
   final Future<Map<String, dynamic>> Function() _fetch;
   final DateTime Function() _now;
+  final bool _scheduleExpiry;
+  Timer? _expiryTimer;
   final snapshot = Rx<GuestConfigSnapshot?>(null);
   final status = GuestInfoStatus.loading.obs;
   final isRefreshing = false.obs;
-  final apiAvailable = false.obs;
+  final _apiAvailable = false.obs;
+  final apiGeneration = 0.obs;
+  DateTime? _apiFetchedAt;
+  RxBool get apiAvailable {
+    final fetchedAt = _apiFetchedAt;
+    if (fetchedAt != null &&
+        (fetchedAt.isAfter(_now()) ||
+            _now().difference(fetchedAt) > GuestConfigSnapshot.maxAge)) {
+      _invalidateApi();
+    }
+    return _apiAvailable;
+  }
+
+  void _invalidateApi() {
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
+    if (_apiAvailable.value) {
+      _apiAvailable.value = false;
+      apiGeneration.value++;
+    }
+    _apiFetchedAt = null;
+  }
+
+  String requireApi() {
+    if (!apiAvailable.value) {
+      throw StateError('Event API is unavailable');
+    }
+    return _api;
+  }
+
   Future<void>? _activeRefresh;
   String _api = _defaultApi;
 
@@ -128,7 +167,9 @@ class ConfigService {
           .timeout(const Duration(seconds: 2));
       if (cached.isNotEmpty) {
         snapshot.value = GuestConfigSnapshot.fromJson(
-            jsonDecode(cached) as Map<String, dynamic>, _now());
+          jsonDecode(cached) as Map<String, dynamic>,
+          _now(),
+        );
         status.value = GuestInfoStatus.stale;
       }
     } catch (_) {
@@ -138,8 +179,8 @@ class ConfigService {
   }
 
   Future<void> refresh() => _activeRefresh ??= _refresh().whenComplete(() {
-        _activeRefresh = null;
-      });
+    _activeRefresh = null;
+  });
 
   Future<void> _refresh() async {
     isRefreshing.value = true;
@@ -147,6 +188,7 @@ class ConfigService {
     try {
       final startedAt = _now();
       final data = await _fetch().timeout(const Duration(seconds: 12));
+      final next = GuestConfigSnapshot.fromJson(data, _now());
       final api = data['api'];
       final uri = api is String ? Uri.tryParse(api) : null;
       final fetchedAt = DateTime.tryParse(data['fetchedAt']?.toString() ?? '');
@@ -160,17 +202,28 @@ class ConfigService {
           fetchedAt != null &&
           !fetchedAt.isAfter(now) &&
           now.difference(fetchedAt) <= GuestConfigSnapshot.maxAge) {
-        _api = api as String;
-        apiAvailable.value = true;
+        final nextApi = api as String;
+        if (_api != nextApi) _invalidateApi();
+        _api = nextApi;
+        _apiFetchedAt = fetchedAt;
+        _apiAvailable.value = true;
+        _expiryTimer?.cancel();
+        if (_scheduleExpiry) {
+          final remaining = fetchedAt
+              .add(GuestConfigSnapshot.maxAge)
+              .difference(_now());
+          _expiryTimer = Timer(remaining, _invalidateApi);
+        }
       } else {
-        apiAvailable.value = false;
+        _invalidateApi();
       }
-      final next = GuestConfigSnapshot.fromJson(data, _now());
       snapshot.value = next;
       // A successful SDK call can reuse its local cache; distinguish it from a
       // fresh server response and retain the actual source timestamp.
-      status.value = next.fetchedAt
-              .isBefore(startedAt.subtract(const Duration(seconds: 2)))
+      status.value =
+          next.fetchedAt.isBefore(
+            startedAt.subtract(const Duration(seconds: 2)),
+          )
           ? GuestInfoStatus.stale
           : GuestInfoStatus.fresh;
       try {
@@ -181,10 +234,12 @@ class ConfigService {
         // A storage failure must not discard the current in-memory information.
       }
     } catch (_) {
+      _invalidateApi();
       final existing = snapshot.value;
       if (existing != null &&
-          existing.dates
-              .every((day) => DateTime.parse(day).year == _now().year) &&
+          existing.dates.every(
+            (day) => DateTime.parse(day).year == _now().year,
+          ) &&
           !existing.fetchedAt.isAfter(_now()) &&
           _now().difference(existing.fetchedAt) <= GuestConfigSnapshot.maxAge) {
         status.value = GuestInfoStatus.stale;
@@ -200,7 +255,8 @@ class ConfigService {
   static Future<Map<String, dynamic>> _fetchRemote() async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform);
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
     }
     final remote = FirebaseRemoteConfig.instance;
     await remote.setDefaults({
@@ -209,10 +265,12 @@ class ConfigService {
       'info_screen_boxes': '[]',
       'info_opening_hours': '[]',
     });
-    await remote.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 10),
-      minimumFetchInterval: const Duration(hours: 1),
-    ));
+    await remote.setConfigSettings(
+      RemoteConfigSettings(
+        fetchTimeout: const Duration(seconds: 10),
+        minimumFetchInterval: const Duration(hours: 1),
+      ),
+    );
     await remote.fetchAndActivate();
     if (remote.lastFetchStatus != RemoteConfigFetchStatus.success) {
       throw StateError('Event configuration was not refreshed');
@@ -242,8 +300,9 @@ class ConfigService {
 
   Map<String, Map<String, String>> getServiceOpeningHours() {
     final result = <String, Map<String, String>>{};
-    for (final obj in (snapshot.value?.openingHours ?? [])
-        .whereType<Map<String, dynamic>>()) {
+    for (final obj
+        in (snapshot.value?.openingHours ?? [])
+            .whereType<Map<String, dynamic>>()) {
       final raw = obj['serviceHours'];
       if (raw is! Map<String, dynamic>) continue;
       for (final entry in raw.entries) {
@@ -261,8 +320,9 @@ class ConfigService {
 
   Map<String, dynamic> getStoreOpeningHours() {
     final result = <String, dynamic>{};
-    for (final obj in (snapshot.value?.openingHours ?? [])
-        .whereType<Map<String, dynamic>>()) {
+    for (final obj
+        in (snapshot.value?.openingHours ?? [])
+            .whereType<Map<String, dynamic>>()) {
       final raw = obj['storeHours'];
       if (raw is! Map<String, dynamic>) continue;
       for (final entry in raw.entries) {
