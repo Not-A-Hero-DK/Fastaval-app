@@ -27,10 +27,10 @@ class UserService {
     }
     try {
       final data = jsonDecode(userString) as Map<String, dynamic>;
-      // Legacy saved credentials were bound to the original InfoSys endpoint.
-      final storedEndpoint =
-          data['apiEndpoint'] ?? 'https://infosys.fastaval.dk/api';
-      if (storedEndpoint != endpoint) return null;
+      // Legacy records did not save their endpoint. Require an explicit sign-in
+      // once rather than assume the origin and replay unknown credentials.
+      final storedEndpoint = data['apiEndpoint'];
+      if (storedEndpoint is! String || storedEndpoint != endpoint) return null;
       return User.fromJson(data);
     } catch (error) {
       return Future.error(error);

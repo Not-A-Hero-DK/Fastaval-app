@@ -45,11 +45,11 @@ class BoardGameController extends GetxController {
     filteredList(
       filter != null && filter.isNotEmpty
           ? boardgameList
-                .where(
-                  (game) =>
-                      game.name.toLowerCase().contains(filter.toLowerCase()),
-                )
-                .toList()
+              .where(
+                (game) =>
+                    game.name.toLowerCase().contains(filter.toLowerCase()),
+              )
+              .toList()
           : boardgameList,
     );
   }
@@ -93,8 +93,8 @@ class BoardGameController extends GetxController {
         rankingsLoading.value ||
         isLoading.value ||
         !appCtrl.loggedIn.value ||
-        appCtrl.user.id != id)
-      return;
+        appCtrl.user.id != id ||
+        appCtrl.user.password != pass) return;
     isLoading(true);
     var url = Uri.parse('$endpoint/boardgamerankings');
     var request = http.MultipartRequest('POST', url);
@@ -135,26 +135,25 @@ class BoardGameController extends GetxController {
     if (endpoint == null) return;
     if (!appCtrl.loggedIn.value ||
         appCtrl.user.id <= 0 ||
-        rankingsLoading.value)
-      return;
+        rankingsLoading.value) return;
     final userId = appCtrl.user.id;
     rankingsReady.value = false;
     rankingsLoading.value = true;
     try {
       final program = await activitiesService.fetchProgram().timeout(
-        const Duration(seconds: 15),
-      );
-      var boardgameList =
-          program.activities.where((item) => item.type == "braet").toList()
-            ..sort((a, b) => a.titleDa.compareTo(b.titleDa));
+            const Duration(seconds: 15),
+          );
+      var boardgameList = program.activities
+          .where((item) => item.type == "braet")
+          .toList()
+        ..sort((a, b) => a.titleDa.compareTo(b.titleDa));
 
       if (!appCtrl.isCurrentSession(generation, endpoint)) return;
       var url = Uri.parse('$endpoint/boardgamerankings?id=$userId');
       var response = await http.get(url).timeout(const Duration(seconds: 15));
 
       if (!appCtrl.isCurrentSession(generation, endpoint) ||
-          appCtrl.user.id != userId)
-        return;
+          appCtrl.user.id != userId) return;
       if (response.statusCode == 200) {
         var data = jsonDecode(response.body);
         List<dynamic> rankings = data['rankings'] ?? [];

@@ -15,16 +15,14 @@ class AppController extends GetxController {
       String id,
       String password, {
       required String endpoint,
-    })?
-    fetchUserForEndpoint,
-  }) : config = config ?? ConfigService.instance,
-       _fetchUser = fetchUserForEndpoint ?? fetchUser;
+    })? fetchUserForEndpoint,
+  })  : config = config ?? ConfigService.instance,
+        _fetchUser = fetchUserForEndpoint ?? fetchUser;
   final Future<User> Function(
     String id,
     String password, {
     required String endpoint,
-  })
-  _fetchUser;
+  }) _fetchUser;
   final ConfigService config;
   Worker? _apiWorker;
   int _sessionGeneration = 0;
@@ -36,8 +34,7 @@ class AppController extends GetxController {
   String? get sessionApi {
     if (!config.apiAvailable.value ||
         !loggedIn.value ||
-        _verifiedApiGeneration != config.apiGeneration.value)
-      return null;
+        _verifiedApiGeneration != config.apiGeneration.value) return null;
     return _verifiedApi;
   }
 
@@ -126,16 +123,14 @@ class AppController extends GetxController {
           .timeout(const Duration(seconds: 2));
       if (_sessionChanged ||
           stored == null ||
-          !_currentAttempt(generation, apiGeneration, endpoint))
-        return;
+          !_currentAttempt(generation, apiGeneration, endpoint)) return;
       final verified = await _fetchUser(
         stored.id.toString(),
         stored.password,
         endpoint: endpoint,
       );
       if (_sessionChanged ||
-          !_currentAttempt(generation, apiGeneration, endpoint))
-        return;
+          !_currentAttempt(generation, apiGeneration, endpoint)) return;
       verified.password = stored.password;
       _verified(verified, endpoint, apiGeneration);
     } catch (_) {

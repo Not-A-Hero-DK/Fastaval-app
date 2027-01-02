@@ -1,18 +1,18 @@
-import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fastaval_app/controllers/app.controller.dart';
 import 'package:fastaval_app/controllers/boardgame.controller.dart';
+import 'package:fastaval_app/models/sleep.model.dart';
+import 'package:fastaval_app/models/user.model.dart';
 import 'package:fastaval_app/services/config.service.dart';
 import 'package:fastaval_app/services/user.service.dart';
-import 'package:fastaval_app/models/user.model.dart';
-import 'package:fastaval_app/models/sleep.model.dart';
-
-import '../services/guest_config_test.dart' show MemoryStorage, fixture, now;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/guest_config_test.dart' show MemoryStorage, fixture, now;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -101,4 +101,28 @@ void main() {
       Get.reset();
     },
   );
+  test('unbound legacy credentials cannot be replayed even to default API',
+      () async {
+    final config = ConfigService(
+      storage: MemoryStorage(),
+      fetch: () async => fixture()..['api'] = 'https://infosys.fastaval.dk/api',
+      now: () => now,
+    );
+    await config.initConfig();
+    SharedPreferences.setMockInitialValues({
+      UserService.kUserKey: jsonEncode({'id': 123, 'password': 'test-only'}),
+    });
+    var calls = 0;
+    final app = Get.put(AppController(
+      config: config,
+      fetchUserForEndpoint: (id, password, {required endpoint}) async {
+        calls++;
+        return User(id: 123);
+      },
+    ));
+    await app.init();
+    expect(calls, 0);
+    expect(app.loggedIn.value, isFalse);
+    Get.reset();
+  });
 }

@@ -11,8 +11,8 @@ class ProgramController extends GetxController {
   ProgramController({
     ActivitiesService? activitiesService,
     ConfigService? config,
-  }) : activitiesService = activitiesService ?? ActivitiesService(),
-       config = config ?? ConfigService.instance;
+  })  : activitiesService = activitiesService ?? ActivitiesService(),
+        config = config ?? ConfigService.instance;
 
   final ActivitiesService activitiesService;
   final ConfigService config;
@@ -71,8 +71,7 @@ class ProgramController extends GetxController {
           .timeout(const Duration(seconds: 15));
       if (generation != _generation ||
           !config.apiAvailable.value ||
-          apiGeneration != config.apiGeneration.value)
-        return;
+          apiGeneration != config.apiGeneration.value) return;
       final runlist = <ActivityRun>[];
       final dayActivities = <int, ActivityItem>{};
       final dayRuns = <int, ActivityRun>{};
@@ -90,8 +89,8 @@ class ProgramController extends GetxController {
         }
       }
       // Replace the previous day's runs rather than retaining withdrawn entries.
-      final previous = (activityRunForDay[day] as List?)
-          ?.whereType<ActivityRun>();
+      final previous =
+          (activityRunForDay[day] as List?)?.whereType<ActivityRun>();
       if (previous != null) {
         for (final run in previous) {
           runs.remove(run.id);
@@ -112,8 +111,8 @@ class ProgramController extends GetxController {
   Future<void> getFavoritesFromStorage() async {
     try {
       final values = await activitiesService.retrieveFavorites().timeout(
-        const Duration(seconds: 2),
-      );
+            const Duration(seconds: 2),
+          );
       final loaded = values.whereType<int>().toSet();
       for (final id in _pendingFavoriteToggles) {
         if (!loaded.remove(id)) loaded.add(id);
